@@ -7,7 +7,12 @@ import { Login } from "./pages/Login";
 import { Register } from "./pages/Register";
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
-  const { token } = useAuth();
+  const { token, isRestoring } = useAuth();
+  // Still waiting on the mount-time silent-refresh attempt — render
+  // nothing rather than bounce to /login, which would otherwise fire
+  // on every reload before the refresh cookie gets a chance to restore
+  // the session.
+  if (isRestoring) return null;
   return token ? <>{children}</> : <Navigate to="/login" replace />;
 }
 
@@ -16,7 +21,8 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
 // backend; a non-admin who forces this route still gets 403s from
 // every call the page makes.
 function RequireAdmin({ children }: { children: React.ReactNode }) {
-  const { token, role } = useAuth();
+  const { token, role, isRestoring } = useAuth();
+  if (isRestoring) return null;
   if (!token) return <Navigate to="/login" replace />;
   if (role !== "admin") return <Navigate to="/dashboard" replace />;
   return <>{children}</>;

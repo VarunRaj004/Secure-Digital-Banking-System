@@ -108,7 +108,9 @@ All endpoints are JSON in, JSON out. Protected routes expect
 | Method & path | Who | Does |
 |---|---|---|
 | `POST /auth/register` | anyone | Create a `customer` account |
-| `POST /auth/login` | anyone | Returns a JWT |
+| `POST /auth/login` | anyone | Returns an access token; sets the refresh cookie |
+| `POST /auth/refresh` | anyone with a valid refresh cookie | Returns a new access token; rotates the cookie |
+| `POST /auth/logout` | anyone | Revokes the refresh token and clears the cookie |
 | `GET /accounts` | any logged-in user | List your own accounts |
 | `POST /accounts` | any logged-in user | Open a new account (starts at $0) |
 | `POST /accounts/:id/deposit` | `teller`, `admin` | Credit any account |
@@ -134,10 +136,22 @@ returns `409`.
 
 - **Passwords** are hashed with `bcrypt` (cost 12), never stored or logged in
   plaintext.
-- **The JWT lives in memory on the frontend, not `localStorage`.** A page
-  refresh logs you out. That's a deliberate trade-off: `localStorage` is
-  readable by any script that runs on the page (XSS), so a stolen token there
-  is a stolen session with no expiry you control short of the JWT's own.
+- **Session model: a short-lived (15-minute) access token in memory, plus a
+  longer-lived (7-day) refresh token in an `httpOnly` cookie.** The access
+  token is never written to `localStorage` — only kept in a React state
+  variable — so it can't be read by an XSS payload that runs on the page.
+  A page reload silently exchanges the refresh cookie for a new access
+  token (`POST /auth/refresh`) instead of forcing a fresh login every time.
+  The refresh token rotates on every use (old one is revoked, a new one
+  issued), so a leaked refresh token that gets used once stops working for
+  whoever had it next — including the legitimate user, who'd notice.
+  **This narrows XSS risk, it doesn't eliminate it**: `httpOnly` stops an
+  injected script from *reading* the refresh token, but the browser still
+  attaches the cookie automatically to same-origin requests the script
+  makes, so a live XSS payload on the page could still call `/auth/refresh`
+  and make authenticated requests for as long as the page stays open. A
+  production system would pair this with strict CSP, output encoding, and
+  not trusting this alone.
 - **Transfers and withdrawals lock the relevant account rows** (`SELECT ...
   FOR UPDATE`) for the duration of the transaction, and lock them in a fixed
   order (by id) to avoid a deadlock between two transfers moving money in

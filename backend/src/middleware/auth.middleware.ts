@@ -17,8 +17,11 @@ declare global {
   }
 }
 
+// Short-lived on purpose, now that a refresh-token cookie (see
+// refreshTokens.repo and /auth/refresh) can silently mint a new one —
+// a stolen access token is only useful for 15 minutes.
 export function signToken(payload: AuthPayload): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: "1h" });
+  return jwt.sign(payload, JWT_SECRET, { expiresIn: "15m" });
 }
 
 export function requireAuth(req: Request, res: Response, next: NextFunction) {

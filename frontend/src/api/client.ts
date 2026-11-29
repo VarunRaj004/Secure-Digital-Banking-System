@@ -11,6 +11,13 @@ export class ApiError extends Error {
 async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, {
     ...options,
+    // Needed both to send the refresh-token cookie on /auth/refresh and
+    // /auth/logout, and to let the browser store it from /auth/login's
+    // Set-Cookie response in the first place — frontend and backend run
+    // on different ports, so this is a cross-origin request either way.
+    // The cookie itself is scoped to /auth, so this is a no-op on every
+    // other call.
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -73,6 +80,20 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ email, password }),
     }),
+
+  // Returns null rather than throwing on failure (no refresh cookie, or
+  // an expired/revoked one) — that's the expected, ordinary case for a
+  // first-ever visit, not an error worth surfacing to the caller.
+  refresh: async (): Promise<string | null> => {
+    try {
+      const { token } = await request<{ token: string }>("/auth/refresh", { method: "POST" });
+      return token;
+    } catch {
+      return null;
+    }
+  },
+
+  logout: () => request<void>("/auth/logout", { method: "POST" }),
 
   listAccounts: (token: string) => request<Account[]>("/accounts", {}, token),
 
