@@ -1,6 +1,8 @@
 import cors from "cors";
 import express, { ErrorRequestHandler } from "express";
 import helmet from "helmet";
+import pinoHttp from "pino-http";
+import { logger } from "./logger";
 import { accountsRouter } from "./routes/accounts.routes";
 import { auditRouter } from "./routes/audit.routes";
 import { createAuthRouter } from "./routes/auth.routes";
@@ -13,6 +15,7 @@ export function createApp() {
   app.use(helmet());
   app.use(cors({ origin: process.env.CORS_ORIGIN ?? "http://localhost:5173" }));
   app.use(express.json());
+  app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === "/health" } }));
 
   app.get("/health", (_req, res) => res.json({ status: "ok" }));
   app.use("/auth", createAuthRouter());
@@ -25,8 +28,8 @@ export function createApp() {
   // or any other unexpected throw — so a failure returns a 500 instead
   // of leaving the request hanging with no response at all (Express 4
   // doesn't do this automatically for rejected promises).
-  const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
-    console.error(err);
+  const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
+    req.log?.error({ err }, "unhandled request error");
     res.status(500).json({ error: "Internal server error" });
   };
   app.use(errorHandler);

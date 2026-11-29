@@ -10,6 +10,7 @@ export function Admin() {
   const navigate = useNavigate();
 
   const [auditLog, setAuditLog] = useState<AuditEntry[]>([]);
+  const [auditNextCursor, setAuditNextCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -27,7 +28,20 @@ export function Admin() {
 
   async function refreshAuditLog() {
     if (!token) return;
-    setAuditLog(await api.listAuditLog(token));
+    const page = await api.listAuditLog(token);
+    setAuditLog(page.items);
+    setAuditNextCursor(page.nextCursor);
+  }
+
+  async function handleLoadMoreAuditLog() {
+    if (!token || !auditNextCursor) return;
+    try {
+      const page = await api.listAuditLog(token, auditNextCursor);
+      setAuditLog((prev) => [...prev, ...page.items]);
+      setAuditNextCursor(page.nextCursor);
+    } catch (err) {
+      if (!handleAuthError(err)) setError("Could not load more of the audit log.");
+    }
   }
 
   useEffect(() => {
@@ -114,6 +128,7 @@ export function Admin() {
             </li>
           ))}
         </ul>
+        {auditNextCursor && <button onClick={handleLoadMoreAuditLog}>Load more</button>}
       </section>
     </div>
   );

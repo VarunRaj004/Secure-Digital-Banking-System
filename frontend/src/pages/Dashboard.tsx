@@ -15,6 +15,7 @@ export function Dashboard() {
 
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,9 +43,25 @@ export function Dashboard() {
 
   async function refresh() {
     if (!token) return;
-    const [accs, txns] = await Promise.all([api.listAccounts(token), api.listTransfers(token)]);
+    const [accs, txnPage] = await Promise.all([api.listAccounts(token), api.listTransfers(token)]);
     setAccounts(accs);
-    setTransactions(txns);
+    setTransactions(txnPage.items);
+    setNextCursor(txnPage.nextCursor);
+    // The from/withdraw pickers default to the first account once we
+    // have any, so the form isn't left pointing at nothing.
+    setTransferFrom((prev) => prev || accs[0]?.id || "");
+    setWithdrawAccountId((prev) => prev || accs[0]?.id || "");
+  }
+
+  async function handleLoadMore() {
+    if (!token || !nextCursor) return;
+    try {
+      const page = await api.listTransfers(token, nextCursor);
+      setTransactions((prev) => [...prev, ...page.items]);
+      setNextCursor(page.nextCursor);
+    } catch (err) {
+      if (!handleAuthError(err)) setError("Could not load more history.");
+    }
   }
 
   useEffect(() => {
@@ -124,6 +141,10 @@ export function Dashboard() {
     return "That didn't go through.";
   }
 
+  function accountLabel(a: Account): string {
+    return `${a.id.slice(0, 8)}… — ${formatCents(a.balanceCents)} ${a.currency}`;
+  }
+
   return (
     <div className="dashboard">
       <header>
@@ -154,12 +175,26 @@ export function Dashboard() {
         <h2>Transfer between accounts</h2>
         <form onSubmit={handleTransfer}>
           <label>
-            From account id
-            <input value={transferFrom} onChange={(e) => setTransferFrom(e.target.value)} required />
+            From (one of your accounts)
+            <select value={transferFrom} onChange={(e) => setTransferFrom(e.target.value)} required>
+              <option value="" disabled>
+                Select an account
+              </option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {accountLabel(a)}
+                </option>
+              ))}
+            </select>
           </label>
           <label>
             To account id
-            <input value={transferTo} onChange={(e) => setTransferTo(e.target.value)} required />
+            <input
+              value={transferTo}
+              onChange={(e) => setTransferTo(e.target.value)}
+              placeholder="Recipient's account id — can be anyone's"
+              required
+            />
           </label>
           <label>
             Amount (USD)
@@ -172,7 +207,9 @@ export function Dashboard() {
               required
             />
           </label>
-          <button type="submit">Transfer</button>
+          <button type="submit" disabled={accounts.length === 0}>
+            Transfer
+          </button>
         </form>
       </section>
 
@@ -180,8 +217,17 @@ export function Dashboard() {
         <h2>Withdraw from your account</h2>
         <form onSubmit={handleWithdraw}>
           <label>
-            Account id
-            <input value={withdrawAccountId} onChange={(e) => setWithdrawAccountId(e.target.value)} required />
+            Account
+            <select value={withdrawAccountId} onChange={(e) => setWithdrawAccountId(e.target.value)} required>
+              <option value="" disabled>
+                Select an account
+              </option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {accountLabel(a)}
+                </option>
+              ))}
+            </select>
           </label>
           <label>
             Amount (USD)
@@ -194,7 +240,9 @@ export function Dashboard() {
               required
             />
           </label>
-          <button type="submit">Withdraw</button>
+          <button type="submit" disabled={accounts.length === 0}>
+            Withdraw
+          </button>
         </form>
       </section>
 
@@ -204,7 +252,12 @@ export function Dashboard() {
           <form onSubmit={handleDeposit}>
             <label>
               Account id
-              <input value={depositAccountId} onChange={(e) => setDepositAccountId(e.target.value)} required />
+              <input
+                value={depositAccountId}
+                onChange={(e) => setDepositAccountId(e.target.value)}
+                placeholder="Customer's account id"
+                required
+              />
             </label>
             <label>
               Amount (USD)
@@ -243,6 +296,7 @@ export function Dashboard() {
             </li>
           ))}
         </ul>
+        {nextCursor && <button onClick={handleLoadMore}>Load more</button>}
       </section>
     </div>
   );

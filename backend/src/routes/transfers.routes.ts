@@ -47,10 +47,19 @@ transfersRouter.post(
   })
 );
 
+const pageQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  cursor: z.string().uuid().optional(),
+});
+
 transfersRouter.get(
   "/",
   asyncHandler(async (req, res) => {
+    const parsed = pageQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.flatten() });
+    }
     const ownedAccountIds = (await findAccountsByOwner(req.auth!.sub)).map((a) => a.id);
-    res.json(await findTransactionsForAccounts(ownedAccountIds));
+    res.json(await findTransactionsForAccounts(ownedAccountIds, parsed.data.limit, parsed.data.cursor));
   })
 );

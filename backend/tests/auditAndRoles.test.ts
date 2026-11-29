@@ -61,7 +61,7 @@ describe("audit log", () => {
     const res = await request(app).get("/audit").set("Authorization", `Bearer ${admin.token}`);
     expect(res.status).toBe(200);
 
-    const actions = res.body.map((entry: { action: string }) => entry.action);
+    const actions = res.body.items.map((entry: { action: string }) => entry.action);
     expect(actions).toContain("register");
     expect(actions).toContain("login_failure");
     expect(actions).toContain("login_success");

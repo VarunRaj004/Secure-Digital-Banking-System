@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { getPool } from "../db/pool";
+import { Page } from "./types";
 
 export type AuditAction =
   | "login_success"
@@ -60,10 +61,37 @@ export async function logAudit(entry: AuditEntryInput): Promise<void> {
   );
 }
 
-export async function listAuditLog(limit = 100): Promise<AuditEntry[]> {
-  const { rows } = await getPool().query<AuditRow>(
-    `SELECT * FROM audit_log ORDER BY created_at DESC LIMIT $1`,
-    [limit]
-  );
-  return rows.map(toAuditEntry);
+// Keyset pagination, not offset/LIMIT — offset pagination skips or
+// duplicates rows when new entries are inserted between page fetches,
+// which happens constantly on a live audit log. `cursor` is the id of
+// the last item from the previous page; ordering by the (created_at,
+// id) tuple (not created_at alone) gives a stable total order even
+// when two rows share a timestamp.
+export async function listAuditLog(limit = 50, cursor?: string): Promise<Page<AuditEntry>> {
+  const pool = getPool();
+  let rows: AuditRow[];
+
+  if (cursor) {
+    const { rows: cursorRows } = await pool.query<{ created_at: string }>(
+      `SELECT created_at FROM audit_log WHERE id = $1`,
+      [cursor]
+    );
+    if (!cursorRows[0]) return { items: [], nextCursor: null };
+    rows = (
+      await pool.query<AuditRow>(
+        `SELECT * FROM audit_log WHERE (created_at, id) < ($1, $2)
+         ORDER BY created_at DESC, id DESC LIMIT $3`,
+        [cursorRows[0].created_at, cursor, limit]
+      )
+    ).rows;
+  } else {
+    rows = (
+      await pool.query<AuditRow>(`SELECT * FROM audit_log ORDER BY created_at DESC, id DESC LIMIT $1`, [limit])
+    ).rows;
+  }
+
+  return {
+    items: rows.map(toAuditEntry),
+    nextCursor: rows.length === limit ? rows[rows.length - 1].id : null,
+  };
 }

@@ -35,8 +35,9 @@ describe("deposits", () => {
     expect(deposit.body.balanceCents).toBe(5000);
 
     const history = await request(app).get("/transfers").set("Authorization", `Bearer ${customer.token}`);
-    expect(history.body).toHaveLength(1);
-    expect(history.body[0]).toMatchObject({ type: "deposit", toAccountId: accountId, amountCents: 5000 });
+    expect(history.body.items).toHaveLength(1);
+    expect(history.body.items[0]).toMatchObject({ type: "deposit", toAccountId: accountId, amountCents: 5000 });
+    expect(history.body.nextCursor).toBeNull();
   });
 
   it("404s on a nonexistent account", async () => {

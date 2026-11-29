@@ -8,6 +8,7 @@ process.env.DATABASE_URL = process.env.DATABASE_URL ?? "postgres://postgres:post
 process.env.JWT_SECRET = process.env.JWT_SECRET ?? "test-secret";
 process.env.AUTH_RATE_LIMIT_MAX = process.env.AUTH_RATE_LIMIT_MAX ?? "1000";
 process.env.CORS_ORIGIN = "http://localhost:5173";
+process.env.LOG_LEVEL = process.env.LOG_LEVEL ?? "silent";
 
 import { runMigrations } from "../src/db/migrate";
 

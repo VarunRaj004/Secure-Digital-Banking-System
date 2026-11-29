@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import { PoolClient } from "pg";
 import { withTransaction } from "../db/transaction";
 import { getPool } from "../db/pool";
-import { Transaction, TransactionType } from "./types";
+import { Page, Transaction, TransactionType } from "./types";
 
 export class AccountNotFoundError extends Error {}
 export class NotOwnerError extends Error {}
@@ -152,13 +152,46 @@ export async function recordDeposit(accountId: string, amountCents: number, acto
   });
 }
 
-export async function findTransactionsForAccounts(accountIds: string[]): Promise<Transaction[]> {
-  if (accountIds.length === 0) return [];
-  const { rows } = await getPool().query<TransactionRow>(
-    `SELECT * FROM transactions
-     WHERE from_account_id = ANY($1) OR to_account_id = ANY($1)
-     ORDER BY created_at DESC`,
-    [accountIds]
-  );
-  return rows.map(toTransaction);
+// Keyset pagination for the same reason as the audit log (see
+// listAuditLog): offset pagination skips/duplicates rows as new
+// transactions land between page fetches.
+export async function findTransactionsForAccounts(
+  accountIds: string[],
+  limit = 50,
+  cursor?: string
+): Promise<Page<Transaction>> {
+  if (accountIds.length === 0) return { items: [], nextCursor: null };
+  const pool = getPool();
+  let rows: TransactionRow[];
+
+  if (cursor) {
+    const { rows: cursorRows } = await pool.query<{ created_at: string }>(
+      `SELECT created_at FROM transactions WHERE id = $1`,
+      [cursor]
+    );
+    if (!cursorRows[0]) return { items: [], nextCursor: null };
+    rows = (
+      await pool.query<TransactionRow>(
+        `SELECT * FROM transactions
+         WHERE (from_account_id = ANY($1) OR to_account_id = ANY($1))
+           AND (created_at, id) < ($2, $3)
+         ORDER BY created_at DESC, id DESC LIMIT $4`,
+        [accountIds, cursorRows[0].created_at, cursor, limit]
+      )
+    ).rows;
+  } else {
+    rows = (
+      await pool.query<TransactionRow>(
+        `SELECT * FROM transactions
+         WHERE from_account_id = ANY($1) OR to_account_id = ANY($1)
+         ORDER BY created_at DESC, id DESC LIMIT $2`,
+        [accountIds, limit]
+      )
+    ).rows;
+  }
+
+  return {
+    items: rows.map(toTransaction),
+    nextCursor: rows.length === limit ? rows[rows.length - 1].id : null,
+  };
 }

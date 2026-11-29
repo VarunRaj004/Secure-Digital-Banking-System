@@ -56,6 +56,11 @@ export interface AuditEntry {
   createdAt: string;
 }
 
+export interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
 export const api = {
   register: (email: string, password: string) =>
     request<{ id: string; email: string; role: string }>("/auth/register", {
@@ -95,7 +100,8 @@ export const api = {
       token
     ),
 
-  listTransfers: (token: string) => request<Transaction[]>("/transfers", {}, token),
+  listTransfers: (token: string, cursor?: string) =>
+    request<Page<Transaction>>(`/transfers${cursor ? `?cursor=${cursor}` : ""}`, {}, token),
 
   promoteUser: (token: string, userId: string, role: Role) =>
     request<{ id: string; email: string; role: Role }>(
@@ -104,5 +110,6 @@ export const api = {
       token
     ),
 
-  listAuditLog: (token: string) => request<AuditEntry[]>("/audit", {}, token),
+  listAuditLog: (token: string, cursor?: string) =>
+    request<Page<AuditEntry>>(`/audit${cursor ? `?cursor=${cursor}` : ""}`, {}, token),
 };
