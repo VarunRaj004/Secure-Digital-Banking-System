@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { requireAuth } from "../middleware/auth.middleware";
 import { findAccountsByOwner } from "../models/accounts.repo";
+import { logAudit } from "../models/auditLog.repo";
 import {
   AccountNotFoundError,
   findTransactionsForAccounts,
@@ -27,6 +28,12 @@ transfersRouter.post("/", (req, res) => {
 
   try {
     const transaction = performTransfer({ callerId: req.auth!.sub, ...parsed.data });
+    logAudit({
+      actorId: req.auth!.sub,
+      action: "transfer",
+      target: parsed.data.toAccountId,
+      details: parsed.data,
+    });
     res.status(201).json(transaction);
   } catch (err) {
     if (err instanceof AccountNotFoundError) return res.status(404).json({ error: "Account not found" });

@@ -28,8 +28,3 @@ export function findAccountById(id: string): Account | undefined {
     .get(id) as AccountRow | undefined;
   return row && toAccount(row);
 }
-
-export function depositToAccount(id: string, amountCents: number): Account | undefined {
-  sqlite.prepare(`UPDATE accounts SET balance_cents = balance_cents + ? WHERE id = ?`).run(amountCents, id);
-  return findAccountById(id);
-}

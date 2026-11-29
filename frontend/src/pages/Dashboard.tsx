@@ -25,6 +25,9 @@ export function Dashboard() {
   const [depositAccountId, setDepositAccountId] = useState("");
   const [depositAmount, setDepositAmount] = useState("");
 
+  const [withdrawAccountId, setWithdrawAccountId] = useState("");
+  const [withdrawAmount, setWithdrawAmount] = useState("");
+
   // A 401 here means the token expired or was invalidated server-side —
   // in both cases the only correct move is to drop the session and send
   // the user back to log in, not to show them a generic error forever.
@@ -77,7 +80,7 @@ export function Dashboard() {
       await refresh();
     } catch (err) {
       if (!handleAuthError(err)) {
-        setError(err instanceof ApiError ? describeTransferError(err) : "Transfer failed.");
+        setError(err instanceof ApiError ? describeMoneyMovementError(err) : "Transfer failed.");
       }
     }
   }
@@ -97,11 +100,28 @@ export function Dashboard() {
     }
   }
 
-  function describeTransferError(err: ApiError): string {
+  async function handleWithdraw(e: FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    setError(null);
+    setMessage(null);
+    try {
+      await api.withdraw(token, withdrawAccountId, Math.round(Number(withdrawAmount) * 100));
+      setMessage("Withdrawal complete.");
+      setWithdrawAmount("");
+      await refresh();
+    } catch (err) {
+      if (!handleAuthError(err)) {
+        setError(err instanceof ApiError ? describeMoneyMovementError(err) : "Withdrawal failed.");
+      }
+    }
+  }
+
+  function describeMoneyMovementError(err: ApiError): string {
     if (err.status === 422) return "Insufficient funds.";
     if (err.status === 403) return "That account isn't yours.";
     if (err.status === 404) return "Account not found.";
-    return "Transfer failed.";
+    return "That didn't go through.";
   }
 
   return (
@@ -155,6 +175,28 @@ export function Dashboard() {
         </form>
       </section>
 
+      <section>
+        <h2>Withdraw from your account</h2>
+        <form onSubmit={handleWithdraw}>
+          <label>
+            Account id
+            <input value={withdrawAccountId} onChange={(e) => setWithdrawAccountId(e.target.value)} required />
+          </label>
+          <label>
+            Amount (USD)
+            <input
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={withdrawAmount}
+              onChange={(e) => setWithdrawAmount(e.target.value)}
+              required
+            />
+          </label>
+          <button type="submit">Withdraw</button>
+        </form>
+      </section>
+
       {(role === "teller" || role === "admin") && (
         <section>
           <h2>Deposit (staff only)</h2>
@@ -184,8 +226,19 @@ export function Dashboard() {
         <ul className="transactions-list">
           {transactions.map((t) => (
             <li key={t.id}>
-              {new Date(t.createdAt).toLocaleString()} — {formatCents(t.amountCents)} from{" "}
-              <code>{t.fromAccountId.slice(0, 8)}</code> to <code>{t.toAccountId.slice(0, 8)}</code>
+              {new Date(t.createdAt).toLocaleString()} — <strong>{t.type}</strong> {formatCents(t.amountCents)}
+              {t.fromAccountId && (
+                <>
+                  {" "}
+                  from <code>{t.fromAccountId.slice(0, 8)}</code>
+                </>
+              )}
+              {t.toAccountId && (
+                <>
+                  {" "}
+                  to <code>{t.toAccountId.slice(0, 8)}</code>
+                </>
+              )}
             </li>
           ))}
         </ul>

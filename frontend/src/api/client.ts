@@ -33,11 +33,15 @@ export interface Account {
   currency: string;
 }
 
+export type TransactionType = "deposit" | "withdrawal" | "transfer";
+
 export interface Transaction {
   id: string;
-  fromAccountId: string;
-  toAccountId: string;
+  type: TransactionType;
+  fromAccountId: string | null;
+  toAccountId: string | null;
   amountCents: number;
+  actorId: string;
   createdAt: string;
 }
 
@@ -62,6 +66,13 @@ export const api = {
   deposit: (token: string, accountId: string, amountCents: number) =>
     request<Account>(
       `/accounts/${accountId}/deposit`,
+      { method: "POST", body: JSON.stringify({ amountCents }) },
+      token
+    ),
+
+  withdraw: (token: string, accountId: string, amountCents: number) =>
+    request<Transaction>(
+      `/accounts/${accountId}/withdraw`,
       { method: "POST", body: JSON.stringify({ amountCents }) },
       token
     ),

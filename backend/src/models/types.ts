@@ -14,10 +14,14 @@ export interface Account {
   currency: string;
 }
 
+export type TransactionType = "deposit" | "withdrawal" | "transfer";
+
 export interface Transaction {
   id: string;
-  fromAccountId: string;
-  toAccountId: string;
+  type: TransactionType;
+  fromAccountId: string | null;
+  toAccountId: string | null;
   amountCents: number;
+  actorId: string;
   createdAt: string;
 }
