@@ -45,6 +45,17 @@ export interface Transaction {
   createdAt: string;
 }
 
+export type Role = "customer" | "teller" | "admin";
+
+export interface AuditEntry {
+  id: string;
+  actorId: string | null;
+  action: string;
+  target: string | null;
+  details: Record<string, unknown> | null;
+  createdAt: string;
+}
+
 export const api = {
   register: (email: string, password: string) =>
     request<{ id: string; email: string; role: string }>("/auth/register", {
@@ -85,4 +96,13 @@ export const api = {
     ),
 
   listTransfers: (token: string) => request<Transaction[]>("/transfers", {}, token),
+
+  promoteUser: (token: string, userId: string, role: Role) =>
+    request<{ id: string; email: string; role: Role }>(
+      `/users/${userId}/role`,
+      { method: "PATCH", body: JSON.stringify({ role }) },
+      token
+    ),
+
+  listAuditLog: (token: string) => request<AuditEntry[]>("/audit", {}, token),
 };

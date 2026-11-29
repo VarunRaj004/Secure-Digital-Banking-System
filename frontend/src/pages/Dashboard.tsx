@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import type { Account, Transaction } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
@@ -130,6 +130,7 @@ export function Dashboard() {
         <h1>Dashboard</h1>
         <div>
           <span className="role-badge">{role}</span>
+          {role === "admin" && <Link to="/admin">Admin</Link>}
           <button onClick={logout}>Log out</button>
         </div>
       </header>

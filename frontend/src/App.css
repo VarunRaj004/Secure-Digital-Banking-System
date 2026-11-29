@@ -43,6 +43,10 @@
   margin-right: 0.75rem;
 }
 
+.dashboard header a {
+  margin-right: 0.75rem;
+}
+
 .dashboard section {
   margin-bottom: 2rem;
   padding-bottom: 1.5rem;
