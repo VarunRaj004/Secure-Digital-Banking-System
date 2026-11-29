@@ -14,7 +14,7 @@ export async function registerAndLogin(email: string, password = "password123") 
 // admin — that's the whole point of the role-promotion gate) by writing
 // directly through the repo, the same way the real seed-admin script does.
 export async function seedAdminAndLogin(email = `admin-${randomUUID()}@example.com`, password = "password123") {
-  createUser({ id: randomUUID(), email, passwordHash: await bcrypt.hash(password, 12), role: "admin" });
+  await createUser({ id: randomUUID(), email, passwordHash: await bcrypt.hash(password, 12), role: "admin" });
   const res = await request(app).post("/auth/login").send({ email, password });
   return { token: res.body.token as string, email };
 }

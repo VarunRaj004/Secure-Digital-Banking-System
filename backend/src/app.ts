@@ -1,9 +1,9 @@
 import cors from "cors";
-import express from "express";
+import express, { ErrorRequestHandler } from "express";
 import helmet from "helmet";
 import { accountsRouter } from "./routes/accounts.routes";
 import { auditRouter } from "./routes/audit.routes";
-import { authRouter } from "./routes/auth.routes";
+import { createAuthRouter } from "./routes/auth.routes";
 import { transfersRouter } from "./routes/transfers.routes";
 import { usersRouter } from "./routes/users.routes";
 
@@ -15,11 +15,21 @@ export function createApp() {
   app.use(express.json());
 
   app.get("/health", (_req, res) => res.json({ status: "ok" }));
-  app.use("/auth", authRouter);
+  app.use("/auth", createAuthRouter());
   app.use("/accounts", accountsRouter);
   app.use("/transfers", transfersRouter);
   app.use("/users", usersRouter);
   app.use("/audit", auditRouter);
+
+  // Catches anything asyncHandler forwards via next(err) — a DB error,
+  // or any other unexpected throw — so a failure returns a 500 instead
+  // of leaving the request hanging with no response at all (Express 4
+  // doesn't do this automatically for rejected promises).
+  const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+    console.error(err);
+    res.status(500).json({ error: "Internal server error" });
+  };
+  app.use(errorHandler);
 
   return app;
 }

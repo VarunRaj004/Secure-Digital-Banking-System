@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import { sqlite } from "./database";
+import { getPool } from "../db/pool";
 
 export type AuditAction =
   | "login_success"
@@ -31,35 +31,39 @@ type AuditRow = {
   actor_id: string | null;
   action: AuditAction;
   target: string | null;
-  details: string | null;
+  details: Record<string, unknown> | null; // jsonb comes back already parsed
   created_at: string;
 };
 
-export function logAudit(entry: AuditEntryInput): void {
-  sqlite
-    .prepare(
-      `INSERT INTO audit_log (id, actor_id, action, target, details, created_at) VALUES (?, ?, ?, ?, ?, ?)`
-    )
-    .run(
+function toAuditEntry(row: AuditRow): AuditEntry {
+  return {
+    id: row.id,
+    actorId: row.actor_id,
+    action: row.action,
+    target: row.target,
+    details: row.details,
+    createdAt: row.created_at,
+  };
+}
+
+export async function logAudit(entry: AuditEntryInput): Promise<void> {
+  await getPool().query(
+    `INSERT INTO audit_log (id, actor_id, action, target, details, created_at) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [
       randomUUID(),
       entry.actorId,
       entry.action,
       entry.target ?? null,
       entry.details ? JSON.stringify(entry.details) : null,
-      new Date().toISOString()
-    );
+      new Date().toISOString(),
+    ]
+  );
 }
 
-export function listAuditLog(limit = 100): AuditEntry[] {
-  const rows = sqlite
-    .prepare(`SELECT * FROM audit_log ORDER BY created_at DESC LIMIT ?`)
-    .all(limit) as AuditRow[];
-  return rows.map((row) => ({
-    id: row.id,
-    actorId: row.actor_id,
-    action: row.action,
-    target: row.target,
-    details: row.details ? JSON.parse(row.details) : null,
-    createdAt: row.created_at,
-  }));
+export async function listAuditLog(limit = 100): Promise<AuditEntry[]> {
+  const { rows } = await getPool().query<AuditRow>(
+    `SELECT * FROM audit_log ORDER BY created_at DESC LIMIT $1`,
+    [limit]
+  );
+  return rows.map(toAuditEntry);
 }

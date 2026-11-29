@@ -1,5 +1,7 @@
 import { randomUUID } from "crypto";
-import { sqlite } from "./database";
+import { PoolClient } from "pg";
+import { withTransaction } from "../db/transaction";
+import { getPool } from "../db/pool";
 import { Transaction, TransactionType } from "./types";
 
 export class AccountNotFoundError extends Error {}
@@ -28,27 +30,24 @@ function toTransaction(row: TransactionRow): Transaction {
   };
 }
 
-const getAccount = sqlite.prepare(
-  `SELECT id, owner_id, balance_cents FROM accounts WHERE id = ?`
-);
-const debit = sqlite.prepare(
-  `UPDATE accounts SET balance_cents = balance_cents - ? WHERE id = ?`
-);
-const credit = sqlite.prepare(
-  `UPDATE accounts SET balance_cents = balance_cents + ? WHERE id = ?`
-);
-const insertTransaction = sqlite.prepare(
-  `INSERT INTO transactions (id, type, from_account_id, to_account_id, amount_cents, actor_id, created_at)
-   VALUES (?, ?, ?, ?, ?, ?, ?)`
-);
+type AccountForUpdate = { id: string; owner_id: string; balance_cents: number };
 
-function insert(
+async function lockAccount(client: PoolClient, accountId: string): Promise<AccountForUpdate | undefined> {
+  const { rows } = await client.query<AccountForUpdate>(
+    `SELECT id, owner_id, balance_cents FROM accounts WHERE id = $1 FOR UPDATE`,
+    [accountId]
+  );
+  return rows[0];
+}
+
+async function insert(
+  client: PoolClient,
   type: TransactionType,
   fromAccountId: string | null,
   toAccountId: string | null,
   amountCents: number,
   actorId: string
-): Transaction {
+): Promise<Transaction> {
   const transaction: Transaction = {
     id: randomUUID(),
     type,
@@ -58,14 +57,18 @@ function insert(
     actorId,
     createdAt: new Date().toISOString(),
   };
-  insertTransaction.run(
-    transaction.id,
-    transaction.type,
-    transaction.fromAccountId,
-    transaction.toAccountId,
-    transaction.amountCents,
-    transaction.actorId,
-    transaction.createdAt
+  await client.query(
+    `INSERT INTO transactions (id, type, from_account_id, to_account_id, amount_cents, actor_id, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [
+      transaction.id,
+      transaction.type,
+      transaction.fromAccountId,
+      transaction.toAccountId,
+      transaction.amountCents,
+      transaction.actorId,
+      transaction.createdAt,
+    ]
   );
   return transaction;
 }
@@ -77,31 +80,43 @@ interface TransferInput {
   amountCents: number;
 }
 
-// Each of these runs as a single SQLite transaction: either every
-// statement commits together, or (on a thrown error) none do. better-
-// sqlite3 executes the callback synchronously, so no other request can
-// interleave mid-operation either — that's what rules out the double-
-// spend race a naive read-then-write would allow.
-const transferImpl = sqlite.transaction((input: TransferInput): Transaction => {
-  const from = getAccount.get(input.fromAccountId) as
-    | { id: string; owner_id: string; balance_cents: number }
-    | undefined;
-  const to = getAccount.get(input.toAccountId) as
-    | { id: string; owner_id: string; balance_cents: number }
-    | undefined;
+export async function performTransfer(input: TransferInput): Promise<Transaction> {
+  return withTransaction(async (client) => {
+    // Lock both rows for the duration of this transaction so a
+    // concurrent transfer touching either account has to wait rather
+    // than read a stale balance (the double-spend race a naive
+    // read-then-write allows). Locking in a fixed order (by id) rather
+    // than "from, then to" prevents a deadlock between two transfers
+    // moving money in opposite directions between the same two
+    // accounts at the same time.
+    const sameAccount = input.fromAccountId === input.toAccountId;
+    const [firstId, secondId] = [input.fromAccountId, input.toAccountId].sort();
+    const locked = new Map<string, AccountForUpdate>();
+    const first = await lockAccount(client, firstId);
+    if (first) locked.set(first.id, first);
+    if (!sameAccount) {
+      const second = await lockAccount(client, secondId);
+      if (second) locked.set(second.id, second);
+    }
 
-  if (!from || !to) throw new AccountNotFoundError();
-  if (from.owner_id !== input.callerId) throw new NotOwnerError();
-  if (from.balance_cents < input.amountCents) throw new InsufficientFundsError();
+    const from = locked.get(input.fromAccountId);
+    const to = locked.get(input.toAccountId);
 
-  debit.run(input.amountCents, input.fromAccountId);
-  credit.run(input.amountCents, input.toAccountId);
+    if (!from || !to) throw new AccountNotFoundError();
+    if (from.owner_id !== input.callerId) throw new NotOwnerError();
+    if (from.balance_cents < input.amountCents) throw new InsufficientFundsError();
 
-  return insert("transfer", input.fromAccountId, input.toAccountId, input.amountCents, input.callerId);
-});
+    await client.query(`UPDATE accounts SET balance_cents = balance_cents - $1 WHERE id = $2`, [
+      input.amountCents,
+      input.fromAccountId,
+    ]);
+    await client.query(`UPDATE accounts SET balance_cents = balance_cents + $1 WHERE id = $2`, [
+      input.amountCents,
+      input.toAccountId,
+    ]);
 
-export function performTransfer(input: TransferInput): Transaction {
-  return transferImpl(input);
+    return insert(client, "transfer", input.fromAccountId, input.toAccountId, input.amountCents, input.callerId);
+  });
 }
 
 interface WithdrawInput {
@@ -110,44 +125,40 @@ interface WithdrawInput {
   amountCents: number;
 }
 
-const withdrawImpl = sqlite.transaction((input: WithdrawInput): Transaction => {
-  const account = getAccount.get(input.accountId) as
-    | { id: string; owner_id: string; balance_cents: number }
-    | undefined;
+export async function performWithdrawal(input: WithdrawInput): Promise<Transaction> {
+  return withTransaction(async (client) => {
+    const account = await lockAccount(client, input.accountId);
 
-  if (!account) throw new AccountNotFoundError();
-  if (account.owner_id !== input.callerId) throw new NotOwnerError();
-  if (account.balance_cents < input.amountCents) throw new InsufficientFundsError();
+    if (!account) throw new AccountNotFoundError();
+    if (account.owner_id !== input.callerId) throw new NotOwnerError();
+    if (account.balance_cents < input.amountCents) throw new InsufficientFundsError();
 
-  debit.run(input.amountCents, input.accountId);
+    await client.query(`UPDATE accounts SET balance_cents = balance_cents - $1 WHERE id = $2`, [
+      input.amountCents,
+      input.accountId,
+    ]);
 
-  return insert("withdrawal", input.accountId, null, input.amountCents, input.callerId);
-});
-
-export function performWithdrawal(input: WithdrawInput): Transaction {
-  return withdrawImpl(input);
+    return insert(client, "withdrawal", input.accountId, null, input.amountCents, input.callerId);
+  });
 }
 
-const depositImpl = sqlite.transaction(
-  (accountId: string, amountCents: number, actorId: string): Transaction => {
-    credit.run(amountCents, accountId);
-    return insert("deposit", null, accountId, amountCents, actorId);
-  }
-);
-
-export function recordDeposit(accountId: string, amountCents: number, actorId: string): Transaction {
-  return depositImpl(accountId, amountCents, actorId);
+export async function recordDeposit(accountId: string, amountCents: number, actorId: string): Promise<Transaction> {
+  return withTransaction(async (client) => {
+    await client.query(`UPDATE accounts SET balance_cents = balance_cents + $1 WHERE id = $2`, [
+      amountCents,
+      accountId,
+    ]);
+    return insert(client, "deposit", null, accountId, amountCents, actorId);
+  });
 }
 
-export function findTransactionsForAccounts(accountIds: string[]): Transaction[] {
+export async function findTransactionsForAccounts(accountIds: string[]): Promise<Transaction[]> {
   if (accountIds.length === 0) return [];
-  const placeholders = accountIds.map(() => "?").join(",");
-  const rows = sqlite
-    .prepare(
-      `SELECT * FROM transactions
-       WHERE from_account_id IN (${placeholders}) OR to_account_id IN (${placeholders})
-       ORDER BY created_at DESC`
-    )
-    .all(...accountIds, ...accountIds) as TransactionRow[];
+  const { rows } = await getPool().query<TransactionRow>(
+    `SELECT * FROM transactions
+     WHERE from_account_id = ANY($1) OR to_account_id = ANY($1)
+     ORDER BY created_at DESC`,
+    [accountIds]
+  );
   return rows.map(toTransaction);
 }

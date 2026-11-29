@@ -1,14 +1,14 @@
 import request from "supertest";
 import { describe, expect, it } from "vitest";
+import { createApp } from "../src/app";
 
-// Deliberately not using helpers/testApp.ts — that file sets a high
-// limit so the other test files aren't throttled. This file needs the
-// opposite: a low limit so the test trips it in a handful of requests
-// instead of eleven real ones, and its own in-memory DB.
-process.env.DATABASE_FILE = ":memory:";
-process.env.JWT_SECRET = "test-secret";
+// Deliberately not using helpers/testApp.ts — that file's app is built
+// with a high limit so the other test files aren't throttled. This
+// overrides it to a low value for just this file's app instance before
+// calling createApp(), which reads it at call time (see
+// src/middleware/rateLimit.middleware.ts), so the hoisting of the
+// `import` above doesn't matter here.
 process.env.AUTH_RATE_LIMIT_MAX = "5";
-const { createApp } = await import("../src/app");
 const app = createApp();
 
 describe("auth rate limiting", () => {
