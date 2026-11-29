@@ -3,9 +3,11 @@ import { randomUUID } from "crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { signToken } from "../middleware/auth.middleware";
+import { authRateLimit } from "../middleware/rateLimit.middleware";
 import { createUser, findUserByEmail } from "../models/users.repo";
 
 export const authRouter = Router();
+authRouter.use(authRateLimit);
 
 const credentialsSchema = z.object({
   email: z.string().email(),

@@ -25,6 +25,18 @@ export function Dashboard() {
   const [depositAccountId, setDepositAccountId] = useState("");
   const [depositAmount, setDepositAmount] = useState("");
 
+  // A 401 here means the token expired or was invalidated server-side —
+  // in both cases the only correct move is to drop the session and send
+  // the user back to log in, not to show them a generic error forever.
+  function handleAuthError(err: unknown): boolean {
+    if (err instanceof ApiError && err.status === 401) {
+      logout();
+      navigate("/login");
+      return true;
+    }
+    return false;
+  }
+
   async function refresh() {
     if (!token) return;
     const [accs, txns] = await Promise.all([api.listAccounts(token), api.listTransfers(token)]);
@@ -37,7 +49,9 @@ export function Dashboard() {
       navigate("/login");
       return;
     }
-    refresh().catch(() => setError("Could not load your data."));
+    refresh().catch((err) => {
+      if (!handleAuthError(err)) setError("Could not load your data.");
+    });
   }, [token]);
 
   async function handleOpenAccount() {
@@ -46,8 +60,8 @@ export function Dashboard() {
     try {
       await api.createAccount(token);
       await refresh();
-    } catch {
-      setError("Could not open account.");
+    } catch (err) {
+      if (!handleAuthError(err)) setError("Could not open account.");
     }
   }
 
@@ -62,7 +76,9 @@ export function Dashboard() {
       setTransferAmount("");
       await refresh();
     } catch (err) {
-      setError(err instanceof ApiError ? describeTransferError(err) : "Transfer failed.");
+      if (!handleAuthError(err)) {
+        setError(err instanceof ApiError ? describeTransferError(err) : "Transfer failed.");
+      }
     }
   }
 
@@ -76,8 +92,8 @@ export function Dashboard() {
       setMessage("Deposit complete.");
       setDepositAmount("");
       await refresh();
-    } catch {
-      setError("Deposit failed. Check the account id and your permissions.");
+    } catch (err) {
+      if (!handleAuthError(err)) setError("Deposit failed. Check the account id and your permissions.");
     }
   }
 
