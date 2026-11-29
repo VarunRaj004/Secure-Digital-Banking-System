@@ -90,6 +90,9 @@ npm test        # Vitest + Supertest against the real Express app and a
 
 ```powershell
 cd frontend
+npm test         # Vitest + React Testing Library, jsdom. The API client
+                 # is mocked at the network boundary; components, routing,
+                 # and auth state are exercised for real.
 npm run build    # typecheck + production build
 npm run lint
 ```
