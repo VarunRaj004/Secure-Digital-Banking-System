@@ -29,6 +29,12 @@ export function Dashboard() {
   const [withdrawAccountId, setWithdrawAccountId] = useState("");
   const [withdrawAmount, setWithdrawAmount] = useState("");
 
+  // Shared across the three money-moving forms: disabling the buttons
+  // while a request is in flight stops a double-click from firing two
+  // overlapping submissions in the first place (the idempotency key
+  // below is the backstop if a network retry happens anyway).
+  const [submitting, setSubmitting] = useState(false);
+
   // A 401 here means the token expired or was invalidated server-side —
   // in both cases the only correct move is to drop the session and send
   // the user back to log in, not to show them a generic error forever.
@@ -87,11 +93,18 @@ export function Dashboard() {
 
   async function handleTransfer(e: FormEvent) {
     e.preventDefault();
-    if (!token) return;
+    if (!token || submitting) return;
     setError(null);
     setMessage(null);
+    setSubmitting(true);
     try {
-      await api.transfer(token, transferFrom, transferTo, Math.round(Number(transferAmount) * 100));
+      await api.transfer(
+        token,
+        transferFrom,
+        transferTo,
+        Math.round(Number(transferAmount) * 100),
+        crypto.randomUUID()
+      );
       setMessage("Transfer complete.");
       setTransferAmount("");
       await refresh();
@@ -99,31 +112,37 @@ export function Dashboard() {
       if (!handleAuthError(err)) {
         setError(err instanceof ApiError ? describeMoneyMovementError(err) : "Transfer failed.");
       }
+    } finally {
+      setSubmitting(false);
     }
   }
 
   async function handleDeposit(e: FormEvent) {
     e.preventDefault();
-    if (!token) return;
+    if (!token || submitting) return;
     setError(null);
     setMessage(null);
+    setSubmitting(true);
     try {
-      await api.deposit(token, depositAccountId, Math.round(Number(depositAmount) * 100));
+      await api.deposit(token, depositAccountId, Math.round(Number(depositAmount) * 100), crypto.randomUUID());
       setMessage("Deposit complete.");
       setDepositAmount("");
       await refresh();
     } catch (err) {
       if (!handleAuthError(err)) setError("Deposit failed. Check the account id and your permissions.");
+    } finally {
+      setSubmitting(false);
     }
   }
 
   async function handleWithdraw(e: FormEvent) {
     e.preventDefault();
-    if (!token) return;
+    if (!token || submitting) return;
     setError(null);
     setMessage(null);
+    setSubmitting(true);
     try {
-      await api.withdraw(token, withdrawAccountId, Math.round(Number(withdrawAmount) * 100));
+      await api.withdraw(token, withdrawAccountId, Math.round(Number(withdrawAmount) * 100), crypto.randomUUID());
       setMessage("Withdrawal complete.");
       setWithdrawAmount("");
       await refresh();
@@ -131,6 +150,8 @@ export function Dashboard() {
       if (!handleAuthError(err)) {
         setError(err instanceof ApiError ? describeMoneyMovementError(err) : "Withdrawal failed.");
       }
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -207,7 +228,7 @@ export function Dashboard() {
               required
             />
           </label>
-          <button type="submit" disabled={accounts.length === 0}>
+          <button type="submit" disabled={accounts.length === 0 || submitting}>
             Transfer
           </button>
         </form>
@@ -240,7 +261,7 @@ export function Dashboard() {
               required
             />
           </label>
-          <button type="submit" disabled={accounts.length === 0}>
+          <button type="submit" disabled={accounts.length === 0 || submitting}>
             Withdraw
           </button>
         </form>
@@ -270,7 +291,7 @@ export function Dashboard() {
                 required
               />
             </label>
-            <button type="submit">Deposit</button>
+            <button type="submit" disabled={submitting}>Deposit</button>
           </form>
         </section>
       )}

@@ -84,8 +84,8 @@ at `/admin`.
 
 ```powershell
 cd backend
-npm test        # 24 tests, Vitest + Supertest against the real Express app
-                 # and a real (test) Postgres database — no mocking of the DB.
+npm test        # Vitest + Supertest against the real Express app and a
+                 # real (test) Postgres database — no mocking of the DB.
 ```
 
 ```powershell
@@ -117,6 +117,18 @@ All endpoints are JSON in, JSON out. Protected routes expect
 | `GET /transfers` | any logged-in user | Your accounts' transaction history |
 | `PATCH /users/:id/role` | `admin` | Promote/demote a user's role |
 | `GET /audit` | `admin` | Read the full audit log |
+
+`GET /transfers` and `GET /audit` are paginated: pass `?limit=&cursor=`
+(the previous page's `nextCursor`), ordered newest first. This is keyset
+pagination, not offset — stable even while new rows are being inserted
+concurrently, which offset pagination isn't.
+
+`POST /accounts/:id/deposit`, `POST /accounts/:id/withdraw`, and
+`POST /transfers` accept an optional `Idempotency-Key` header. Send the
+same key on a retry of the same logical action (e.g. after a network
+timeout) and you get back the exact same response without the money
+movement running twice. Reusing a key for a genuinely different request
+returns `409`.
 
 ## Security notes
 

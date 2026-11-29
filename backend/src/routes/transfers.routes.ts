@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { requireAuth } from "../middleware/auth.middleware";
+import { withIdempotency } from "../middleware/idempotency";
 import { findAccountsByOwner } from "../models/accounts.repo";
 import { logAudit } from "../models/auditLog.repo";
 import {
@@ -29,21 +30,23 @@ transfersRouter.post(
       return res.status(400).json({ error: parsed.error.flatten() });
     }
 
-    try {
-      const transaction = await performTransfer({ callerId: req.auth!.sub, ...parsed.data });
-      await logAudit({
-        actorId: req.auth!.sub,
-        action: "transfer",
-        target: parsed.data.toAccountId,
-        details: parsed.data,
-      });
-      res.status(201).json(transaction);
-    } catch (err) {
-      if (err instanceof AccountNotFoundError) return res.status(404).json({ error: "Account not found" });
-      if (err instanceof NotOwnerError) return res.status(403).json({ error: "Not your account" });
-      if (err instanceof InsufficientFundsError) return res.status(422).json({ error: "Insufficient funds" });
-      throw err;
-    }
+    await withIdempotency(req, res, async () => {
+      try {
+        const transaction = await performTransfer({ callerId: req.auth!.sub, ...parsed.data });
+        await logAudit({
+          actorId: req.auth!.sub,
+          action: "transfer",
+          target: parsed.data.toAccountId,
+          details: parsed.data,
+        });
+        return { status: 201, body: transaction };
+      } catch (err) {
+        if (err instanceof AccountNotFoundError) return { status: 404, body: { error: "Account not found" } };
+        if (err instanceof NotOwnerError) return { status: 403, body: { error: "Not your account" } };
+        if (err instanceof InsufficientFundsError) return { status: 422, body: { error: "Insufficient funds" } };
+        throw err;
+      }
+    });
   })
 );
 

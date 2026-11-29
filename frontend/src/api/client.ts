@@ -79,24 +79,37 @@ export const api = {
   createAccount: (token: string) =>
     request<Account>("/accounts", { method: "POST" }, token),
 
-  deposit: (token: string, accountId: string, amountCents: number) =>
+  // A fresh key per call (the caller generates it once per user action,
+  // e.g. once per button click) means a retried network failure replays
+  // the same operation instead of risking a double withdrawal/transfer.
+  deposit: (token: string, accountId: string, amountCents: number, idempotencyKey: string) =>
     request<Account>(
       `/accounts/${accountId}/deposit`,
-      { method: "POST", body: JSON.stringify({ amountCents }) },
+      { method: "POST", body: JSON.stringify({ amountCents }), headers: { "Idempotency-Key": idempotencyKey } },
       token
     ),
 
-  withdraw: (token: string, accountId: string, amountCents: number) =>
+  withdraw: (token: string, accountId: string, amountCents: number, idempotencyKey: string) =>
     request<Transaction>(
       `/accounts/${accountId}/withdraw`,
-      { method: "POST", body: JSON.stringify({ amountCents }) },
+      { method: "POST", body: JSON.stringify({ amountCents }), headers: { "Idempotency-Key": idempotencyKey } },
       token
     ),
 
-  transfer: (token: string, fromAccountId: string, toAccountId: string, amountCents: number) =>
+  transfer: (
+    token: string,
+    fromAccountId: string,
+    toAccountId: string,
+    amountCents: number,
+    idempotencyKey: string
+  ) =>
     request<Transaction>(
       "/transfers",
-      { method: "POST", body: JSON.stringify({ fromAccountId, toAccountId, amountCents }) },
+      {
+        method: "POST",
+        body: JSON.stringify({ fromAccountId, toAccountId, amountCents }),
+        headers: { "Idempotency-Key": idempotencyKey },
+      },
       token
     ),
 
