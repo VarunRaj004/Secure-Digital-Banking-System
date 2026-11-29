@@ -31,6 +31,7 @@ async function main() {
     email,
     passwordHash: await bcrypt.hash(password, 12),
     role: "admin",
+    emailVerifiedAt: null,
   });
   console.log(`Seeded admin user: ${email}`);
   process.exit(0);

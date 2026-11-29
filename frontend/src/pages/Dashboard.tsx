@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, ApiError } from "../api/client";
-import type { Account, Transaction } from "../api/client";
+import type { Account, Currency, Recurrence, ScheduledTransfer, Transaction } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 
 function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
 }
+
+const CURRENCIES: Currency[] = ["USD", "EUR", "GBP", "JPY"];
 
 export function Dashboard() {
   const { token, role, logout } = useAuth();
@@ -16,8 +18,11 @@ export function Dashboard() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [schedules, setSchedules] = useState<ScheduledTransfer[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const [newAccountCurrency, setNewAccountCurrency] = useState<Currency>("USD");
 
   const [transferFrom, setTransferFrom] = useState("");
   const [transferTo, setTransferTo] = useState("");
@@ -29,11 +34,18 @@ export function Dashboard() {
   const [withdrawAccountId, setWithdrawAccountId] = useState("");
   const [withdrawAmount, setWithdrawAmount] = useState("");
 
-  // Shared across the three money-moving forms: disabling the buttons
-  // while a request is in flight stops a double-click from firing two
+  const [scheduleFrom, setScheduleFrom] = useState("");
+  const [scheduleTo, setScheduleTo] = useState("");
+  const [scheduleAmount, setScheduleAmount] = useState("");
+  const [scheduleRecurrence, setScheduleRecurrence] = useState<Recurrence>("once");
+
+  // Shared across the money-moving forms: disabling the buttons while a
+  // request is in flight stops a double-click from firing two
   // overlapping submissions in the first place (the idempotency key
   // below is the backstop if a network retry happens anyway).
   const [submitting, setSubmitting] = useState(false);
+
+  const openAccounts = accounts.filter((a) => !a.closedAt);
 
   // A 401 here means the token expired or was invalidated server-side —
   // in both cases the only correct move is to drop the session and send
@@ -49,14 +61,22 @@ export function Dashboard() {
 
   async function refresh() {
     if (!token) return;
-    const [accs, txnPage] = await Promise.all([api.listAccounts(token), api.listTransfers(token)]);
+    const [accs, txnPage, scheds] = await Promise.all([
+      api.listAccounts(token),
+      api.listTransfers(token),
+      api.listScheduledTransfers(token),
+    ]);
     setAccounts(accs);
     setTransactions(txnPage.items);
     setNextCursor(txnPage.nextCursor);
-    // The from/withdraw pickers default to the first account once we
-    // have any, so the form isn't left pointing at nothing.
-    setTransferFrom((prev) => prev || accs[0]?.id || "");
-    setWithdrawAccountId((prev) => prev || accs[0]?.id || "");
+    setSchedules(scheds);
+    // The from/withdraw/schedule pickers default to the first open
+    // account once we have any, so the form isn't left pointing at
+    // nothing or at an unusable closed account.
+    const firstOpenId = accs.find((a) => !a.closedAt)?.id ?? "";
+    setTransferFrom((prev) => (prev && accs.some((a) => a.id === prev && !a.closedAt) ? prev : firstOpenId));
+    setWithdrawAccountId((prev) => (prev && accs.some((a) => a.id === prev && !a.closedAt) ? prev : firstOpenId));
+    setScheduleFrom((prev) => (prev && accs.some((a) => a.id === prev && !a.closedAt) ? prev : firstOpenId));
   }
 
   async function handleLoadMore() {
@@ -84,10 +104,35 @@ export function Dashboard() {
     if (!token) return;
     setError(null);
     try {
-      await api.createAccount(token);
+      await api.createAccount(token, newAccountCurrency);
       await refresh();
     } catch (err) {
       if (!handleAuthError(err)) setError("Could not open account.");
+    }
+  }
+
+  async function handleCloseAccount(accountId: string) {
+    if (!token) return;
+    setError(null);
+    setMessage(null);
+    try {
+      await api.closeAccount(token, accountId);
+      setMessage("Account closed.");
+      await refresh();
+    } catch (err) {
+      if (!handleAuthError(err)) {
+        setError(err instanceof ApiError && err.status === 422 ? "Only a zero-balance account can be closed." : "Could not close account.");
+      }
+    }
+  }
+
+  async function handleDownloadStatement(accountId: string) {
+    if (!token) return;
+    setError(null);
+    try {
+      await api.downloadStatementPdf(token, accountId);
+    } catch (err) {
+      if (!handleAuthError(err)) setError("Could not download statement.");
     }
   }
 
@@ -155,8 +200,43 @@ export function Dashboard() {
     }
   }
 
+  async function handleCreateSchedule(e: FormEvent) {
+    e.preventDefault();
+    if (!token || submitting) return;
+    setError(null);
+    setMessage(null);
+    setSubmitting(true);
+    try {
+      await api.createScheduledTransfer(
+        token,
+        scheduleFrom,
+        scheduleTo,
+        Math.round(Number(scheduleAmount) * 100),
+        scheduleRecurrence
+      );
+      setMessage("Scheduled transfer created.");
+      setScheduleAmount("");
+      await refresh();
+    } catch (err) {
+      if (!handleAuthError(err)) setError("Could not create the scheduled transfer.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleCancelSchedule(id: string) {
+    if (!token) return;
+    setError(null);
+    try {
+      await api.cancelScheduledTransfer(token, id);
+      await refresh();
+    } catch (err) {
+      if (!handleAuthError(err)) setError("Could not cancel the scheduled transfer.");
+    }
+  }
+
   function describeMoneyMovementError(err: ApiError): string {
-    if (err.status === 422) return "Insufficient funds.";
+    if (err.status === 422) return "Insufficient funds, a closed account, or a currency mismatch.";
     if (err.status === 403) return "That account isn't yours.";
     if (err.status === 404) return "Account not found.";
     return "That didn't go through.";
@@ -182,11 +262,31 @@ export function Dashboard() {
 
       <section>
         <h2>Your accounts</h2>
+        <label>
+          Currency for new account
+          <select value={newAccountCurrency} onChange={(e) => setNewAccountCurrency(e.target.value as Currency)}>
+            {CURRENCIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </label>
         <button onClick={handleOpenAccount}>Open new account</button>
         <ul className="accounts-list">
           {accounts.map((a) => (
             <li key={a.id}>
               <code>{a.id}</code> — {formatCents(a.balanceCents)} {a.currency}
+              {a.closedAt && " (closed)"}
+              {!a.closedAt && (
+                <>
+                  {" "}
+                  <button onClick={() => handleDownloadStatement(a.id)}>Statement</button>{" "}
+                  <button onClick={() => handleCloseAccount(a.id)} disabled={a.balanceCents !== 0}>
+                    Close
+                  </button>
+                </>
+              )}
             </li>
           ))}
         </ul>
@@ -201,7 +301,7 @@ export function Dashboard() {
               <option value="" disabled>
                 Select an account
               </option>
-              {accounts.map((a) => (
+              {openAccounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {accountLabel(a)}
                 </option>
@@ -213,12 +313,12 @@ export function Dashboard() {
             <input
               value={transferTo}
               onChange={(e) => setTransferTo(e.target.value)}
-              placeholder="Recipient's account id — can be anyone's"
+              placeholder="Recipient's account id — can be anyone's, same currency"
               required
             />
           </label>
           <label>
-            Amount (USD)
+            Amount
             <input
               type="number"
               min="0.01"
@@ -228,7 +328,7 @@ export function Dashboard() {
               required
             />
           </label>
-          <button type="submit" disabled={accounts.length === 0 || submitting}>
+          <button type="submit" disabled={openAccounts.length === 0 || submitting}>
             Transfer
           </button>
         </form>
@@ -243,7 +343,7 @@ export function Dashboard() {
               <option value="" disabled>
                 Select an account
               </option>
-              {accounts.map((a) => (
+              {openAccounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {accountLabel(a)}
                 </option>
@@ -251,7 +351,7 @@ export function Dashboard() {
             </select>
           </label>
           <label>
-            Amount (USD)
+            Amount
             <input
               type="number"
               min="0.01"
@@ -261,7 +361,7 @@ export function Dashboard() {
               required
             />
           </label>
-          <button type="submit" disabled={accounts.length === 0 || submitting}>
+          <button type="submit" disabled={openAccounts.length === 0 || submitting}>
             Withdraw
           </button>
         </form>
@@ -281,7 +381,7 @@ export function Dashboard() {
               />
             </label>
             <label>
-              Amount (USD)
+              Amount
               <input
                 type="number"
                 min="0.01"
@@ -291,10 +391,69 @@ export function Dashboard() {
                 required
               />
             </label>
-            <button type="submit" disabled={submitting}>Deposit</button>
+            <button type="submit" disabled={submitting}>
+              Deposit
+            </button>
           </form>
         </section>
       )}
+
+      <section>
+        <h2>Scheduled transfers</h2>
+        <form onSubmit={handleCreateSchedule}>
+          <label>
+            From (one of your accounts)
+            <select value={scheduleFrom} onChange={(e) => setScheduleFrom(e.target.value)} required>
+              <option value="" disabled>
+                Select an account
+              </option>
+              {openAccounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {accountLabel(a)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            To account id
+            <input value={scheduleTo} onChange={(e) => setScheduleTo(e.target.value)} required />
+          </label>
+          <label>
+            Amount
+            <input
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={scheduleAmount}
+              onChange={(e) => setScheduleAmount(e.target.value)}
+              required
+            />
+          </label>
+          <label>
+            Repeats
+            <select value={scheduleRecurrence} onChange={(e) => setScheduleRecurrence(e.target.value as Recurrence)}>
+              <option value="once">Once (next poll)</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+            </select>
+          </label>
+          <button type="submit" disabled={openAccounts.length === 0 || submitting}>
+            Schedule
+          </button>
+        </form>
+        <ul className="transactions-list">
+          {schedules.map((s) => (
+            <li key={s.id}>
+              {s.recurrence} — {formatCents(s.amountCents)} from <code>{s.fromAccountId.slice(0, 8)}</code> to{" "}
+              <code>{s.toAccountId.slice(0, 8)}</code> — next: {new Date(s.nextRunAt).toLocaleString()} —{" "}
+              {s.active ? "active" : "inactive"}
+              {s.lastError && ` (last error: ${s.lastError})`}
+              {s.active && <button onClick={() => handleCancelSchedule(s.id)}>Cancel</button>}
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section>
         <h2>Transaction history</h2>

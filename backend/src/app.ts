@@ -7,6 +7,7 @@ import { logger } from "./logger";
 import { accountsRouter } from "./routes/accounts.routes";
 import { auditRouter } from "./routes/audit.routes";
 import { createAuthRouter } from "./routes/auth.routes";
+import { scheduledTransfersRouter } from "./routes/scheduledTransfers.routes";
 import { transfersRouter } from "./routes/transfers.routes";
 import { usersRouter } from "./routes/users.routes";
 
@@ -28,6 +29,7 @@ export function createApp() {
   app.use("/transfers", transfersRouter);
   app.use("/users", usersRouter);
   app.use("/audit", auditRouter);
+  app.use("/scheduled-transfers", scheduledTransfersRouter);
 
   // Catches anything asyncHandler forwards via next(err) — a DB error,
   // or any other unexpected throw — so a failure returns a 500 instead

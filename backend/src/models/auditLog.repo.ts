@@ -9,7 +9,16 @@ export type AuditAction =
   | "deposit"
   | "withdrawal"
   | "transfer"
-  | "role_change";
+  | "role_change"
+  | "account_closed"
+  | "password_reset_requested"
+  | "password_reset_completed"
+  | "email_verification_requested"
+  | "email_verified"
+  | "scheduled_transfer_created"
+  | "scheduled_transfer_cancelled"
+  | "scheduled_transfer_executed"
+  | "scheduled_transfer_failed";
 
 interface AuditEntryInput {
   actorId: string | null;

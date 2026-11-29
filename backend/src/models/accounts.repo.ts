@@ -1,10 +1,24 @@
 import { getPool } from "../db/pool";
-import { Account } from "./types";
+import { Account, Currency } from "./types";
 
-type AccountRow = { id: string; owner_id: string; balance_cents: number; currency: string };
+type AccountRow = {
+  id: string;
+  owner_id: string;
+  balance_cents: number;
+  currency: Currency;
+  closed_at: string | null;
+};
+
+const ACCOUNT_COLUMNS = "id, owner_id, balance_cents, currency, closed_at";
 
 function toAccount(row: AccountRow): Account {
-  return { id: row.id, ownerId: row.owner_id, balanceCents: row.balance_cents, currency: row.currency };
+  return {
+    id: row.id,
+    ownerId: row.owner_id,
+    balanceCents: row.balance_cents,
+    currency: row.currency,
+    closedAt: row.closed_at,
+  };
 }
 
 export async function createAccount(account: Account): Promise<void> {
@@ -16,16 +30,31 @@ export async function createAccount(account: Account): Promise<void> {
 
 export async function findAccountsByOwner(ownerId: string): Promise<Account[]> {
   const { rows } = await getPool().query<AccountRow>(
-    `SELECT id, owner_id, balance_cents, currency FROM accounts WHERE owner_id = $1`,
+    `SELECT ${ACCOUNT_COLUMNS} FROM accounts WHERE owner_id = $1`,
     [ownerId]
   );
   return rows.map(toAccount);
 }
 
 export async function findAccountById(id: string): Promise<Account | undefined> {
+  const { rows } = await getPool().query<AccountRow>(`SELECT ${ACCOUNT_COLUMNS} FROM accounts WHERE id = $1`, [id]);
+  return rows[0] && toAccount(rows[0]);
+}
+
+export class AccountNotEmptyError extends Error {}
+
+// Atomic: the zero-balance check and the close happen in the same
+// statement (WHERE balance_cents = 0), so a deposit racing a close
+// request can't result in a closed account with money still in it —
+// either this UPDATE sees the deposit and refuses, or it doesn't and
+// commits before the deposit does, and the deposit's own target lookup
+// would then see it closed (once routes check closedAt).
+export async function closeAccount(id: string): Promise<Account> {
   const { rows } = await getPool().query<AccountRow>(
-    `SELECT id, owner_id, balance_cents, currency FROM accounts WHERE id = $1`,
+    `UPDATE accounts SET closed_at = now() WHERE id = $1 AND closed_at IS NULL AND balance_cents = 0
+     RETURNING ${ACCOUNT_COLUMNS}`,
     [id]
   );
-  return rows[0] && toAccount(rows[0]);
+  if (!rows[0]) throw new AccountNotEmptyError();
+  return toAccount(rows[0]);
 }

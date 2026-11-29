@@ -7,6 +7,8 @@ import { Page, Transaction, TransactionType } from "./types";
 export class AccountNotFoundError extends Error {}
 export class NotOwnerError extends Error {}
 export class InsufficientFundsError extends Error {}
+export class ClosedAccountError extends Error {}
+export class CurrencyMismatchError extends Error {}
 
 type TransactionRow = {
   id: string;
@@ -30,11 +32,17 @@ function toTransaction(row: TransactionRow): Transaction {
   };
 }
 
-type AccountForUpdate = { id: string; owner_id: string; balance_cents: number };
+type AccountForUpdate = {
+  id: string;
+  owner_id: string;
+  balance_cents: number;
+  closed_at: string | null;
+  currency: string;
+};
 
 async function lockAccount(client: PoolClient, accountId: string): Promise<AccountForUpdate | undefined> {
   const { rows } = await client.query<AccountForUpdate>(
-    `SELECT id, owner_id, balance_cents FROM accounts WHERE id = $1 FOR UPDATE`,
+    `SELECT id, owner_id, balance_cents, closed_at, currency FROM accounts WHERE id = $1 FOR UPDATE`,
     [accountId]
   );
   return rows[0];
@@ -103,7 +111,13 @@ export async function performTransfer(input: TransferInput): Promise<Transaction
     const to = locked.get(input.toAccountId);
 
     if (!from || !to) throw new AccountNotFoundError();
+    if (from.closed_at || to.closed_at) throw new ClosedAccountError();
     if (from.owner_id !== input.callerId) throw new NotOwnerError();
+    // No fake FX conversion — amountCents always means "this many cents
+    // of the source account's own currency," so a cross-currency
+    // transfer would silently credit the wrong amount in the
+    // destination's currency if this weren't rejected outright.
+    if (from.currency !== to.currency) throw new CurrencyMismatchError();
     if (from.balance_cents < input.amountCents) throw new InsufficientFundsError();
 
     await client.query(`UPDATE accounts SET balance_cents = balance_cents - $1 WHERE id = $2`, [
@@ -130,6 +144,7 @@ export async function performWithdrawal(input: WithdrawInput): Promise<Transacti
     const account = await lockAccount(client, input.accountId);
 
     if (!account) throw new AccountNotFoundError();
+    if (account.closed_at) throw new ClosedAccountError();
     if (account.owner_id !== input.callerId) throw new NotOwnerError();
     if (account.balance_cents < input.amountCents) throw new InsufficientFundsError();
 
@@ -144,12 +159,33 @@ export async function performWithdrawal(input: WithdrawInput): Promise<Transacti
 
 export async function recordDeposit(accountId: string, amountCents: number, actorId: string): Promise<Transaction> {
   return withTransaction(async (client) => {
+    const account = await lockAccount(client, accountId);
+    if (!account) throw new AccountNotFoundError();
+    if (account.closed_at) throw new ClosedAccountError();
+
     await client.query(`UPDATE accounts SET balance_cents = balance_cents + $1 WHERE id = $2`, [
       amountCents,
       accountId,
     ]);
     return insert(client, "deposit", null, accountId, amountCents, actorId);
   });
+}
+
+// For a statement: a bounded date range on one account, oldest first
+// (how a statement reads), not paginated — a reasonable statement
+// period isn't thousands of rows, unlike the open-ended history page.
+export async function findTransactionsForAccountInRange(
+  accountId: string,
+  from: Date,
+  to: Date
+): Promise<Transaction[]> {
+  const { rows } = await getPool().query<TransactionRow>(
+    `SELECT * FROM transactions
+     WHERE (from_account_id = $1 OR to_account_id = $1) AND created_at >= $2 AND created_at <= $3
+     ORDER BY created_at ASC`,
+    [accountId, from.toISOString(), to.toISOString()]
+  );
+  return rows.map(toTransaction);
 }
 
 // Keyset pagination for the same reason as the audit log (see

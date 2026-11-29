@@ -25,9 +25,16 @@ vi.mock("../src/api/client", async () => {
       listAccounts: vi.fn(),
       listTransfers: vi.fn(),
       createAccount: vi.fn(),
+      closeAccount: vi.fn(),
+      downloadStatementPdf: vi.fn().mockResolvedValue(undefined),
       transfer: vi.fn(),
       deposit: vi.fn(),
       withdraw: vi.fn(),
+      // Defaulted here (not per-test) since every render calls this as
+      // part of refresh(); most tests don't care about schedules.
+      listScheduledTransfers: vi.fn().mockResolvedValue([]),
+      createScheduledTransfer: vi.fn(),
+      cancelScheduledTransfer: vi.fn(),
     },
   };
 });
@@ -57,7 +64,9 @@ function renderDashboard(role: "customer" | "teller" | "admin" = "customer") {
   );
 }
 
-const oneAccount = [{ id: "11111111-aaaa-bbbb-cccc-dddddddddddd", ownerId: "user-1", balanceCents: 5000, currency: "USD" }];
+const oneAccount = [
+  { id: "11111111-aaaa-bbbb-cccc-dddddddddddd", ownerId: "user-1", balanceCents: 5000, currency: "USD" as const, closedAt: null },
+];
 const emptyPage = { items: [], nextCursor: null };
 
 // "$50.00" also appears inside the transfer/withdraw <select> options,

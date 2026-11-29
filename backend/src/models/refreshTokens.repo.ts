@@ -67,3 +67,13 @@ export async function rotateRefreshToken(rawToken: string): Promise<RotateResult
 export async function revokeRefreshToken(rawToken: string): Promise<void> {
   await getPool().query(`UPDATE refresh_tokens SET revoked_at = now() WHERE token_hash = $1`, [hashToken(rawToken)]);
 }
+
+// Used after a password reset: whoever reset the password should be
+// the only one left with a live session, so every existing refresh
+// token — including on other devices — is revoked rather than just the
+// one presented on the device doing the reset.
+export async function revokeAllRefreshTokensForUser(userId: string): Promise<void> {
+  await getPool().query(`UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`, [
+    userId,
+  ]);
+}

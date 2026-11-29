@@ -7,6 +7,8 @@ import { findAccountsByOwner } from "../models/accounts.repo";
 import { logAudit } from "../models/auditLog.repo";
 import {
   AccountNotFoundError,
+  ClosedAccountError,
+  CurrencyMismatchError,
   findTransactionsForAccounts,
   InsufficientFundsError,
   NotOwnerError,
@@ -42,6 +44,10 @@ transfersRouter.post(
         return { status: 201, body: transaction };
       } catch (err) {
         if (err instanceof AccountNotFoundError) return { status: 404, body: { error: "Account not found" } };
+        if (err instanceof ClosedAccountError) return { status: 422, body: { error: "Account is closed" } };
+        if (err instanceof CurrencyMismatchError) {
+          return { status: 422, body: { error: "Cannot transfer between accounts of different currencies" } };
+        }
         if (err instanceof NotOwnerError) return { status: 403, body: { error: "Not your account" } };
         if (err instanceof InsufficientFundsError) return { status: 422, body: { error: "Insufficient funds" } };
         throw err;

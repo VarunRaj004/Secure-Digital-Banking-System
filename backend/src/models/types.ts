@@ -5,13 +5,17 @@ export interface User {
   email: string;
   passwordHash: string;
   role: Role;
+  emailVerifiedAt: string | null;
 }
+
+export type Currency = "USD" | "EUR" | "GBP" | "JPY";
 
 export interface Account {
   id: string;
   ownerId: string;
   balanceCents: number;
-  currency: string;
+  currency: Currency;
+  closedAt: string | null;
 }
 
 export type TransactionType = "deposit" | "withdrawal" | "transfer";
