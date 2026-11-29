@@ -1,0 +1,77 @@
+const BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:4000";
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
+  });
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, body.error ? JSON.stringify(body.error) : res.statusText);
+  }
+  if (res.status === 204) return undefined as T;
+  return res.json();
+}
+
+export interface Account {
+  id: string;
+  ownerId: string;
+  balanceCents: number;
+  currency: string;
+}
+
+export interface Transaction {
+  id: string;
+  fromAccountId: string;
+  toAccountId: string;
+  amountCents: number;
+  createdAt: string;
+}
+
+export const api = {
+  register: (email: string, password: string) =>
+    request<{ id: string; email: string; role: string }>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+
+  login: (email: string, password: string) =>
+    request<{ token: string }>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+
+  listAccounts: (token: string) => request<Account[]>("/accounts", {}, token),
+
+  createAccount: (token: string) =>
+    request<Account>("/accounts", { method: "POST" }, token),
+
+  deposit: (token: string, accountId: string, amountCents: number) =>
+    request<Account>(
+      `/accounts/${accountId}/deposit`,
+      { method: "POST", body: JSON.stringify({ amountCents }) },
+      token
+    ),
+
+  transfer: (token: string, fromAccountId: string, toAccountId: string, amountCents: number) =>
+    request<Transaction>(
+      "/transfers",
+      { method: "POST", body: JSON.stringify({ fromAccountId, toAccountId, amountCents }) },
+      token
+    ),
+
+  listTransfers: (token: string) => request<Transaction[]>("/transfers", {}, token),
+};

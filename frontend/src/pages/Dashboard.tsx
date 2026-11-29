@@ -1,0 +1,179 @@
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import { useNavigate } from "react-router-dom";
+import { api, ApiError } from "../api/client";
+import type { Account, Transaction } from "../api/client";
+import { useAuth } from "../auth/AuthContext";
+
+function formatCents(cents: number): string {
+  return `$${(cents / 100).toFixed(2)}`;
+}
+
+export function Dashboard() {
+  const { token, role, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const [transferFrom, setTransferFrom] = useState("");
+  const [transferTo, setTransferTo] = useState("");
+  const [transferAmount, setTransferAmount] = useState("");
+
+  const [depositAccountId, setDepositAccountId] = useState("");
+  const [depositAmount, setDepositAmount] = useState("");
+
+  async function refresh() {
+    if (!token) return;
+    const [accs, txns] = await Promise.all([api.listAccounts(token), api.listTransfers(token)]);
+    setAccounts(accs);
+    setTransactions(txns);
+  }
+
+  useEffect(() => {
+    if (!token) {
+      navigate("/login");
+      return;
+    }
+    refresh().catch(() => setError("Could not load your data."));
+  }, [token]);
+
+  async function handleOpenAccount() {
+    if (!token) return;
+    setError(null);
+    try {
+      await api.createAccount(token);
+      await refresh();
+    } catch {
+      setError("Could not open account.");
+    }
+  }
+
+  async function handleTransfer(e: FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    setError(null);
+    setMessage(null);
+    try {
+      await api.transfer(token, transferFrom, transferTo, Math.round(Number(transferAmount) * 100));
+      setMessage("Transfer complete.");
+      setTransferAmount("");
+      await refresh();
+    } catch (err) {
+      setError(err instanceof ApiError ? describeTransferError(err) : "Transfer failed.");
+    }
+  }
+
+  async function handleDeposit(e: FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    setError(null);
+    setMessage(null);
+    try {
+      await api.deposit(token, depositAccountId, Math.round(Number(depositAmount) * 100));
+      setMessage("Deposit complete.");
+      setDepositAmount("");
+      await refresh();
+    } catch {
+      setError("Deposit failed. Check the account id and your permissions.");
+    }
+  }
+
+  function describeTransferError(err: ApiError): string {
+    if (err.status === 422) return "Insufficient funds.";
+    if (err.status === 403) return "That account isn't yours.";
+    if (err.status === 404) return "Account not found.";
+    return "Transfer failed.";
+  }
+
+  return (
+    <div className="dashboard">
+      <header>
+        <h1>Dashboard</h1>
+        <div>
+          <span className="role-badge">{role}</span>
+          <button onClick={logout}>Log out</button>
+        </div>
+      </header>
+
+      {error && <p className="error">{error}</p>}
+      {message && <p className="success">{message}</p>}
+
+      <section>
+        <h2>Your accounts</h2>
+        <button onClick={handleOpenAccount}>Open new account</button>
+        <ul className="accounts-list">
+          {accounts.map((a) => (
+            <li key={a.id}>
+              <code>{a.id}</code> — {formatCents(a.balanceCents)} {a.currency}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <h2>Transfer between accounts</h2>
+        <form onSubmit={handleTransfer}>
+          <label>
+            From account id
+            <input value={transferFrom} onChange={(e) => setTransferFrom(e.target.value)} required />
+          </label>
+          <label>
+            To account id
+            <input value={transferTo} onChange={(e) => setTransferTo(e.target.value)} required />
+          </label>
+          <label>
+            Amount (USD)
+            <input
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={transferAmount}
+              onChange={(e) => setTransferAmount(e.target.value)}
+              required
+            />
+          </label>
+          <button type="submit">Transfer</button>
+        </form>
+      </section>
+
+      {(role === "teller" || role === "admin") && (
+        <section>
+          <h2>Deposit (staff only)</h2>
+          <form onSubmit={handleDeposit}>
+            <label>
+              Account id
+              <input value={depositAccountId} onChange={(e) => setDepositAccountId(e.target.value)} required />
+            </label>
+            <label>
+              Amount (USD)
+              <input
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={depositAmount}
+                onChange={(e) => setDepositAmount(e.target.value)}
+                required
+              />
+            </label>
+            <button type="submit">Deposit</button>
+          </form>
+        </section>
+      )}
+
+      <section>
+        <h2>Transaction history</h2>
+        <ul className="transactions-list">
+          {transactions.map((t) => (
+            <li key={t.id}>
+              {new Date(t.createdAt).toLocaleString()} — {formatCents(t.amountCents)} from{" "}
+              <code>{t.fromAccountId.slice(0, 8)}</code> to <code>{t.toAccountId.slice(0, 8)}</code>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}
