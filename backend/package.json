@@ -42,7 +42,6 @@
   },
   "allowScripts": {
     "bcrypt@5.1.1": true,
-    "esbuild@0.28.2": true,
-    "better-sqlite3@13.2.0": true
+    "esbuild@0.28.2": true
   }
 }
