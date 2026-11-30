@@ -1,9 +1,19 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { ScrollText, UserCog } from "lucide-react";
 import { api, ApiError } from "../api/client";
 import type { AuditEntry, Role } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
+import { AppShell } from "../components/AppShell";
+import { Alert } from "../components/ui/Alert";
+import { Badge } from "../components/ui/Badge";
+import { Button } from "../components/ui/Button";
+import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/Card";
+import { Input } from "../components/ui/Input";
+import { Label } from "../components/ui/Label";
+import { Select } from "../components/ui/Select";
+import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from "../components/ui/Table";
 
 export function Admin() {
   const { token, logout } = useAuth();
@@ -76,60 +86,89 @@ export function Admin() {
   }
 
   return (
-    <div className="dashboard">
-      <header>
-        <h1>Admin</h1>
-        <div>
-          <Link to="/dashboard">Back to dashboard</Link>
-        </div>
-      </header>
+    <AppShell>
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Admin</h1>
+        <p className="text-sm text-muted-foreground">Role management and the system's audit trail.</p>
+      </div>
 
-      {error && <p className="error">{error}</p>}
-      {message && <p className="success">{message}</p>}
+      {error && <Alert variant="destructive">{error}</Alert>}
+      {message && <Alert variant="success">{message}</Alert>}
 
       <section>
-        <h2>Promote a user</h2>
-        <form onSubmit={handlePromote}>
-          <label>
-            User id
-            <input value={userId} onChange={(e) => setUserId(e.target.value)} required />
-          </label>
-          <label>
-            Role
-            <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
-              <option value="customer">customer</option>
-              <option value="teller">teller</option>
-              <option value="admin">admin</option>
-            </select>
-          </label>
-          <button type="submit">Promote</button>
-        </form>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <UserCog className="h-4 w-4" />
+              Promote a user
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handlePromote} className="flex flex-col gap-4 sm:flex-row sm:items-end">
+              <Label className="flex-1">
+                User id
+                <Input value={userId} onChange={(e) => setUserId(e.target.value)} required />
+              </Label>
+              <Label className="sm:w-40">
+                Role
+                <Select value={role} onChange={(e) => setRole(e.target.value as Role)}>
+                  <option value="customer">customer</option>
+                  <option value="teller">teller</option>
+                  <option value="admin">admin</option>
+                </Select>
+              </Label>
+              <Button type="submit">Promote</Button>
+            </form>
+          </CardContent>
+        </Card>
       </section>
 
       <section>
-        <h2>Audit log</h2>
-        <ul className="transactions-list">
-          {auditLog.map((entry) => (
-            <li key={entry.id}>
-              {new Date(entry.createdAt).toLocaleString()} — <strong>{entry.action}</strong>
-              {entry.actorId && (
-                <>
-                  {" "}
-                  by <code>{entry.actorId.slice(0, 8)}</code>
-                </>
-              )}
-              {entry.target && (
-                <>
-                  {" "}
-                  on <code>{entry.target.slice(0, 8)}</code>
-                </>
-              )}
-              {entry.details && <> — {JSON.stringify(entry.details)}</>}
-            </li>
-          ))}
-        </ul>
-        {auditNextCursor && <button onClick={handleLoadMoreAuditLog}>Load more</button>}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <ScrollText className="h-4 w-4" />
+              Audit log
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>When</TableHead>
+                  <TableHead>Action</TableHead>
+                  <TableHead>By</TableHead>
+                  <TableHead>On</TableHead>
+                  <TableHead>Details</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {auditLog.length === 0 && <TableEmpty colSpan={5}>No audit entries yet.</TableEmpty>}
+                {auditLog.map((entry) => (
+                  <TableRow key={entry.id}>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {new Date(entry.createdAt).toLocaleString()}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline">{entry.action}</Badge>
+                    </TableCell>
+                    <TableCell>{entry.actorId && <code className="text-xs">{entry.actorId.slice(0, 8)}</code>}</TableCell>
+                    <TableCell>{entry.target && <code className="text-xs">{entry.target.slice(0, 8)}</code>}</TableCell>
+                    <TableCell className="max-w-xs truncate text-xs text-muted-foreground">
+                      {entry.details && JSON.stringify(entry.details)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            {auditNextCursor && (
+              <Button variant="outline" onClick={handleLoadMoreAuditLog} className="self-start">
+                Load more
+              </Button>
+            )}
+          </CardContent>
+        </Card>
       </section>
-    </div>
+    </AppShell>
   );
 }

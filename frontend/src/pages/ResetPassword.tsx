@@ -2,6 +2,11 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
+import { AuthLayout } from "../components/AuthLayout";
+import { Alert } from "../components/ui/Alert";
+import { Button } from "../components/ui/Button";
+import { Input } from "../components/ui/Input";
+import { Label } from "../components/ui/Label";
 
 export function ResetPassword() {
   const [searchParams] = useSearchParams();
@@ -28,41 +33,44 @@ export function ResetPassword() {
 
   if (!token) {
     return (
-      <div className="auth-page">
-        <h1>Reset password</h1>
-        <p className="error">No reset token in the link. Request a new one.</p>
-        <Link to="/forgot-password">Request a reset link</Link>
-      </div>
+      <AuthLayout title="Reset password">
+        <Alert variant="destructive">No reset token in the link. Request a new one.</Alert>
+        <Link to="/forgot-password" className="text-center text-sm font-medium text-primary hover:underline">
+          Request a reset link
+        </Link>
+      </AuthLayout>
     );
   }
 
   if (done) {
     return (
-      <div className="auth-page">
-        <h1>Password reset</h1>
-        <p>Your password has been changed. All existing sessions were logged out.</p>
-        <button onClick={() => navigate("/login")}>Log in</button>
-      </div>
+      <AuthLayout title="Password reset">
+        <Alert variant="success">Your password has been changed. All existing sessions were logged out.</Alert>
+        <Button onClick={() => navigate("/login")} className="w-full">
+          Log in
+        </Button>
+      </AuthLayout>
     );
   }
 
   return (
-    <div className="auth-page">
-      <h1>Reset password</h1>
-      <form onSubmit={handleSubmit}>
-        <label>
+    <AuthLayout title="Reset password">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <Label>
           New password
-          <input
+          <Input
             type="password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             minLength={8}
             required
           />
-        </label>
-        {error && <p className="error">{error}</p>}
-        <button type="submit">Reset password</button>
+        </Label>
+        {error && <Alert variant="destructive">{error}</Alert>}
+        <Button type="submit" className="w-full">
+          Reset password
+        </Button>
       </form>
-    </div>
+    </AuthLayout>
   );
 }

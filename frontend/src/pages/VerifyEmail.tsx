@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
+import { AuthLayout } from "../components/AuthLayout";
+import { Alert } from "../components/ui/Alert";
 
 export function VerifyEmail() {
   const [searchParams] = useSearchParams();
@@ -19,14 +21,15 @@ export function VerifyEmail() {
   }, [token]);
 
   return (
-    <div className="auth-page">
-      <h1>Verify email</h1>
-      {status === "pending" && <p>Verifying…</p>}
-      {status === "success" && <p>Your email is verified.</p>}
-      {status === "error" && <p className="error">This verification link is invalid or has expired.</p>}
-      <p>
-        <Link to="/login">Back to log in</Link>
-      </p>
-    </div>
+    <AuthLayout title="Verify email">
+      {status === "pending" && <p className="text-sm text-muted-foreground">Verifying…</p>}
+      {status === "success" && <Alert variant="success">Your email is verified.</Alert>}
+      {status === "error" && (
+        <Alert variant="destructive">This verification link is invalid or has expired.</Alert>
+      )}
+      <Link to="/login" className="text-center text-sm font-medium text-primary hover:underline">
+        Back to log in
+      </Link>
+    </AuthLayout>
   );
 }

@@ -2,6 +2,11 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, ApiError } from "../api/client";
+import { AuthLayout } from "../components/AuthLayout";
+import { Alert } from "../components/ui/Alert";
+import { Button } from "../components/ui/Button";
+import { Input } from "../components/ui/Input";
+import { Label } from "../components/ui/Label";
 
 export function Register() {
   const [email, setEmail] = useState("");
@@ -31,31 +36,33 @@ export function Register() {
   }
 
   return (
-    <div className="auth-page">
-      <h1>Register</h1>
-      <form onSubmit={handleSubmit}>
-        <label>
+    <AuthLayout title="Register">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <Label>
           Email
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        </label>
-        <label>
+          <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        </Label>
+        <Label>
           Password
-          <input
+          <Input
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             minLength={8}
             required
           />
-        </label>
-        {error && <p className="error">{error}</p>}
-        <button type="submit" disabled={loading}>
+        </Label>
+        {error && <Alert variant="destructive">{error}</Alert>}
+        <Button type="submit" disabled={loading} className="w-full">
           {loading ? "Registering..." : "Register"}
-        </button>
+        </Button>
       </form>
-      <p>
-        Already have an account? <Link to="/login">Log in</Link>
+      <p className="text-center text-sm text-muted-foreground">
+        Already have an account?{" "}
+        <Link to="/login" className="font-medium text-primary hover:underline">
+          Log in
+        </Link>
       </p>
-    </div>
+    </AuthLayout>
   );
 }

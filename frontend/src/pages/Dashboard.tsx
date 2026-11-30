@@ -1,15 +1,36 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import {
+  ArrowDownToLine,
+  ArrowLeftRight,
+  ArrowUpToLine,
+  CalendarClock,
+  Download,
+  History,
+  Wallet,
+  X,
+} from "lucide-react";
 import { api, ApiError } from "../api/client";
 import type { Account, Currency, Recurrence, ScheduledTransfer, Transaction } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
+import { AppShell } from "../components/AppShell";
+import { Alert } from "../components/ui/Alert";
+import { Badge } from "../components/ui/Badge";
+import { Button } from "../components/ui/Button";
+import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/Card";
+import { Input } from "../components/ui/Input";
+import { Label } from "../components/ui/Label";
+import { Select } from "../components/ui/Select";
+import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from "../components/ui/Table";
 
 function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
 }
 
 const CURRENCIES: Currency[] = ["USD", "EUR", "GBP", "JPY"];
+
+const transactionBadgeVariant = { deposit: "success", withdrawal: "warning", transfer: "info" } as const;
 
 export function Dashboard() {
   const { token, role, logout } = useAuth();
@@ -121,7 +142,9 @@ export function Dashboard() {
       await refresh();
     } catch (err) {
       if (!handleAuthError(err)) {
-        setError(err instanceof ApiError && err.status === 422 ? "Only a zero-balance account can be closed." : "Could not close account.");
+        setError(
+          err instanceof ApiError && err.status === 422 ? "Only a zero-balance account can be closed." : "Could not close account."
+        );
       }
     }
   }
@@ -247,237 +270,357 @@ export function Dashboard() {
   }
 
   return (
-    <div className="dashboard">
-      <header>
-        <h1>Dashboard</h1>
-        <div>
-          <span className="role-badge">{role}</span>
-          {role === "admin" && <Link to="/admin">Admin</Link>}
-          <button onClick={logout}>Log out</button>
-        </div>
-      </header>
+    <AppShell>
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
+        <p className="text-sm text-muted-foreground">Accounts, transfers, and scheduled payments.</p>
+      </div>
 
-      {error && <p className="error">{error}</p>}
-      {message && <p className="success">{message}</p>}
+      {error && <Alert variant="destructive">{error}</Alert>}
+      {message && <Alert variant="success">{message}</Alert>}
 
       <section>
-        <h2>Your accounts</h2>
-        <label>
-          Currency for new account
-          <select value={newAccountCurrency} onChange={(e) => setNewAccountCurrency(e.target.value as Currency)}>
-            {CURRENCIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button onClick={handleOpenAccount}>Open new account</button>
-        <ul className="accounts-list">
-          {accounts.map((a) => (
-            <li key={a.id}>
-              <code>{a.id}</code> — {formatCents(a.balanceCents)} {a.currency}
-              {a.closedAt && " (closed)"}
-              {!a.closedAt && (
-                <>
-                  {" "}
-                  <button onClick={() => handleDownloadStatement(a.id)}>Statement</button>{" "}
-                  <button onClick={() => handleCloseAccount(a.id)} disabled={a.balanceCents !== 0}>
-                    Close
-                  </button>
-                </>
+        <Card>
+          <CardHeader className="flex-col items-stretch gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+            <CardTitle>Your accounts</CardTitle>
+            <div className="flex items-center gap-2">
+              <Select
+                className="w-20 sm:w-24"
+                value={newAccountCurrency}
+                onChange={(e) => setNewAccountCurrency(e.target.value as Currency)}
+                aria-label="Currency for new account"
+              >
+                {CURRENCIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </Select>
+              <Button size="sm" onClick={handleOpenAccount}>
+                Open new account
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {accounts.map((a) => (
+                <div key={a.id} className="flex flex-col gap-2 rounded-md border border-border p-4">
+                  <div className="flex items-center justify-between">
+                    <Wallet className="h-4 w-4 text-muted-foreground" />
+                    {a.closedAt ? (
+                      <Badge variant="outline">closed</Badge>
+                    ) : (
+                      <Badge variant="secondary">{a.currency}</Badge>
+                    )}
+                  </div>
+                  <div className="text-2xl font-semibold tabular-nums">{formatCents(a.balanceCents)}</div>
+                  <code className="truncate text-xs text-muted-foreground">{a.id}</code>
+                  {!a.closedAt && (
+                    <div className="mt-1 flex gap-2">
+                      <Button variant="outline" size="sm" onClick={() => handleDownloadStatement(a.id)}>
+                        <Download className="h-3.5 w-3.5" />
+                        Statement
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleCloseAccount(a.id)}
+                        disabled={a.balanceCents !== 0}
+                      >
+                        Close
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ))}
+              {accounts.length === 0 && (
+                <p className="text-sm text-muted-foreground">No accounts yet — open one above.</p>
               )}
-            </li>
-          ))}
-        </ul>
+            </div>
+          </CardContent>
+        </Card>
       </section>
 
-      <section>
-        <h2>Transfer between accounts</h2>
-        <form onSubmit={handleTransfer}>
-          <label>
-            From (one of your accounts)
-            <select value={transferFrom} onChange={(e) => setTransferFrom(e.target.value)} required>
-              <option value="" disabled>
-                Select an account
-              </option>
-              {openAccounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {accountLabel(a)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            To account id
-            <input
-              value={transferTo}
-              onChange={(e) => setTransferTo(e.target.value)}
-              placeholder="Recipient's account id — can be anyone's, same currency"
-              required
-            />
-          </label>
-          <label>
-            Amount
-            <input
-              type="number"
-              min="0.01"
-              step="0.01"
-              value={transferAmount}
-              onChange={(e) => setTransferAmount(e.target.value)}
-              required
-            />
-          </label>
-          <button type="submit" disabled={openAccounts.length === 0 || submitting}>
-            Transfer
-          </button>
-        </form>
-      </section>
-
-      <section>
-        <h2>Withdraw from your account</h2>
-        <form onSubmit={handleWithdraw}>
-          <label>
-            Account
-            <select value={withdrawAccountId} onChange={(e) => setWithdrawAccountId(e.target.value)} required>
-              <option value="" disabled>
-                Select an account
-              </option>
-              {openAccounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {accountLabel(a)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Amount
-            <input
-              type="number"
-              min="0.01"
-              step="0.01"
-              value={withdrawAmount}
-              onChange={(e) => setWithdrawAmount(e.target.value)}
-              required
-            />
-          </label>
-          <button type="submit" disabled={openAccounts.length === 0 || submitting}>
-            Withdraw
-          </button>
-        </form>
-      </section>
-
-      {(role === "teller" || role === "admin") && (
+      <div className="grid gap-6 lg:grid-cols-2">
         <section>
-          <h2>Deposit (staff only)</h2>
-          <form onSubmit={handleDeposit}>
-            <label>
-              Account id
-              <input
-                value={depositAccountId}
-                onChange={(e) => setDepositAccountId(e.target.value)}
-                placeholder="Customer's account id"
-                required
-              />
-            </label>
-            <label>
-              Amount
-              <input
-                type="number"
-                min="0.01"
-                step="0.01"
-                value={depositAmount}
-                onChange={(e) => setDepositAmount(e.target.value)}
-                required
-              />
-            </label>
-            <button type="submit" disabled={submitting}>
-              Deposit
-            </button>
-          </form>
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <ArrowLeftRight className="h-4 w-4" />
+                Transfer between accounts
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleTransfer} className="flex flex-col gap-4">
+                <Label>
+                  From (one of your accounts)
+                  <Select value={transferFrom} onChange={(e) => setTransferFrom(e.target.value)} required>
+                    <option value="" disabled>
+                      Select an account
+                    </option>
+                    {openAccounts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {accountLabel(a)}
+                      </option>
+                    ))}
+                  </Select>
+                </Label>
+                <Label>
+                  To account id
+                  <Input
+                    value={transferTo}
+                    onChange={(e) => setTransferTo(e.target.value)}
+                    placeholder="Recipient's account id — same currency"
+                    required
+                  />
+                </Label>
+                <Label>
+                  Amount
+                  <Input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={transferAmount}
+                    onChange={(e) => setTransferAmount(e.target.value)}
+                    required
+                  />
+                </Label>
+                <Button type="submit" disabled={openAccounts.length === 0 || submitting}>
+                  Transfer
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
         </section>
-      )}
+
+        <section>
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <ArrowDownToLine className="h-4 w-4" />
+                Withdraw from your account
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleWithdraw} className="flex flex-col gap-4">
+                <Label>
+                  Account
+                  <Select value={withdrawAccountId} onChange={(e) => setWithdrawAccountId(e.target.value)} required>
+                    <option value="" disabled>
+                      Select an account
+                    </option>
+                    {openAccounts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {accountLabel(a)}
+                      </option>
+                    ))}
+                  </Select>
+                </Label>
+                <Label>
+                  Amount
+                  <Input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={withdrawAmount}
+                    onChange={(e) => setWithdrawAmount(e.target.value)}
+                    required
+                  />
+                </Label>
+                <Button type="submit" disabled={openAccounts.length === 0 || submitting}>
+                  Withdraw
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+        </section>
+
+        {(role === "teller" || role === "admin") && (
+          <section>
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <ArrowUpToLine className="h-4 w-4" />
+                  Deposit (staff only)
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={handleDeposit} className="flex flex-col gap-4">
+                  <Label>
+                    Account id
+                    <Input
+                      value={depositAccountId}
+                      onChange={(e) => setDepositAccountId(e.target.value)}
+                      placeholder="Customer's account id"
+                      required
+                    />
+                  </Label>
+                  <Label>
+                    Amount
+                    <Input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={depositAmount}
+                      onChange={(e) => setDepositAmount(e.target.value)}
+                      required
+                    />
+                  </Label>
+                  <Button type="submit" disabled={submitting}>
+                    Deposit
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
+          </section>
+        )}
+      </div>
 
       <section>
-        <h2>Scheduled transfers</h2>
-        <form onSubmit={handleCreateSchedule}>
-          <label>
-            From (one of your accounts)
-            <select value={scheduleFrom} onChange={(e) => setScheduleFrom(e.target.value)} required>
-              <option value="" disabled>
-                Select an account
-              </option>
-              {openAccounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {accountLabel(a)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            To account id
-            <input value={scheduleTo} onChange={(e) => setScheduleTo(e.target.value)} required />
-          </label>
-          <label>
-            Amount
-            <input
-              type="number"
-              min="0.01"
-              step="0.01"
-              value={scheduleAmount}
-              onChange={(e) => setScheduleAmount(e.target.value)}
-              required
-            />
-          </label>
-          <label>
-            Repeats
-            <select value={scheduleRecurrence} onChange={(e) => setScheduleRecurrence(e.target.value as Recurrence)}>
-              <option value="once">Once (next poll)</option>
-              <option value="daily">Daily</option>
-              <option value="weekly">Weekly</option>
-              <option value="monthly">Monthly</option>
-            </select>
-          </label>
-          <button type="submit" disabled={openAccounts.length === 0 || submitting}>
-            Schedule
-          </button>
-        </form>
-        <ul className="transactions-list">
-          {schedules.map((s) => (
-            <li key={s.id}>
-              {s.recurrence} — {formatCents(s.amountCents)} from <code>{s.fromAccountId.slice(0, 8)}</code> to{" "}
-              <code>{s.toAccountId.slice(0, 8)}</code> — next: {new Date(s.nextRunAt).toLocaleString()} —{" "}
-              {s.active ? "active" : "inactive"}
-              {s.lastError && ` (last error: ${s.lastError})`}
-              {s.active && <button onClick={() => handleCancelSchedule(s.id)}>Cancel</button>}
-            </li>
-          ))}
-        </ul>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <CalendarClock className="h-4 w-4" />
+              Scheduled transfers
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-6">
+            <form onSubmit={handleCreateSchedule} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
+              <Label>
+                From
+                <Select value={scheduleFrom} onChange={(e) => setScheduleFrom(e.target.value)} required>
+                  <option value="" disabled>
+                    Select an account
+                  </option>
+                  {openAccounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {accountLabel(a)}
+                    </option>
+                  ))}
+                </Select>
+              </Label>
+              <Label>
+                To account id
+                <Input value={scheduleTo} onChange={(e) => setScheduleTo(e.target.value)} required />
+              </Label>
+              <Label>
+                Amount
+                <Input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={scheduleAmount}
+                  onChange={(e) => setScheduleAmount(e.target.value)}
+                  required
+                />
+              </Label>
+              <Label>
+                Repeats
+                <Select
+                  value={scheduleRecurrence}
+                  onChange={(e) => setScheduleRecurrence(e.target.value as Recurrence)}
+                >
+                  <option value="once">Once (next poll)</option>
+                  <option value="daily">Daily</option>
+                  <option value="weekly">Weekly</option>
+                  <option value="monthly">Monthly</option>
+                </Select>
+              </Label>
+              <Button type="submit" disabled={openAccounts.length === 0 || submitting}>
+                Schedule
+              </Button>
+            </form>
+
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Recurrence</TableHead>
+                  <TableHead>Amount</TableHead>
+                  <TableHead>From</TableHead>
+                  <TableHead>To</TableHead>
+                  <TableHead>Next run</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {schedules.length === 0 && <TableEmpty colSpan={7}>No scheduled transfers.</TableEmpty>}
+                {schedules.map((s) => (
+                  <TableRow key={s.id}>
+                    <TableCell className="capitalize">{s.recurrence}</TableCell>
+                    <TableCell className="tabular-nums">{formatCents(s.amountCents)}</TableCell>
+                    <TableCell>
+                      <code className="text-xs">{s.fromAccountId.slice(0, 8)}</code>
+                    </TableCell>
+                    <TableCell>
+                      <code className="text-xs">{s.toAccountId.slice(0, 8)}</code>
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {new Date(s.nextRunAt).toLocaleString()}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={s.active ? "success" : "outline"}>{s.active ? "active" : "inactive"}</Badge>
+                      {s.lastError && <p className="mt-1 text-xs text-destructive">{s.lastError}</p>}
+                    </TableCell>
+                    <TableCell>
+                      {s.active && (
+                        <Button variant="ghost" size="icon" onClick={() => handleCancelSchedule(s.id)}>
+                          <X className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
       </section>
 
       <section>
-        <h2>Transaction history</h2>
-        <ul className="transactions-list">
-          {transactions.map((t) => (
-            <li key={t.id}>
-              {new Date(t.createdAt).toLocaleString()} — <strong>{t.type}</strong> {formatCents(t.amountCents)}
-              {t.fromAccountId && (
-                <>
-                  {" "}
-                  from <code>{t.fromAccountId.slice(0, 8)}</code>
-                </>
-              )}
-              {t.toAccountId && (
-                <>
-                  {" "}
-                  to <code>{t.toAccountId.slice(0, 8)}</code>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-        {nextCursor && <button onClick={handleLoadMore}>Load more</button>}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <History className="h-4 w-4" />
+              Transaction history
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>When</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Amount</TableHead>
+                  <TableHead>From</TableHead>
+                  <TableHead>To</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {transactions.length === 0 && <TableEmpty colSpan={5}>No transactions yet.</TableEmpty>}
+                {transactions.map((t) => (
+                  <TableRow key={t.id}>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {new Date(t.createdAt).toLocaleString()}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={transactionBadgeVariant[t.type]}>{t.type}</Badge>
+                    </TableCell>
+                    <TableCell className="tabular-nums">{formatCents(t.amountCents)}</TableCell>
+                    <TableCell>{t.fromAccountId && <code className="text-xs">{t.fromAccountId.slice(0, 8)}</code>}</TableCell>
+                    <TableCell>{t.toAccountId && <code className="text-xs">{t.toAccountId.slice(0, 8)}</code>}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            {nextCursor && (
+              <Button variant="outline" onClick={handleLoadMore} className="self-start">
+                Load more
+              </Button>
+            )}
+          </CardContent>
+        </Card>
       </section>
-    </div>
+    </AppShell>
   );
 }

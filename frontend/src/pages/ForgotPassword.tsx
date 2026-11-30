@@ -2,6 +2,11 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
+import { AuthLayout } from "../components/AuthLayout";
+import { Alert } from "../components/ui/Alert";
+import { Button } from "../components/ui/Button";
+import { Input } from "../components/ui/Input";
+import { Label } from "../components/ui/Label";
 
 export function ForgotPassword() {
   const [email, setEmail] = useState("");
@@ -18,22 +23,25 @@ export function ForgotPassword() {
   }
 
   return (
-    <div className="auth-page">
-      <h1>Forgot password</h1>
+    <AuthLayout title="Forgot password">
       {submitted ? (
-        <p>If that email is registered, a reset link is on its way.</p>
+        <Alert variant="success">If that email is registered, a reset link is on its way.</Alert>
       ) : (
-        <form onSubmit={handleSubmit}>
-          <label>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <Label>
             Email
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          </label>
-          <button type="submit">Send reset link</button>
+            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          </Label>
+          <Button type="submit" className="w-full">
+            Send reset link
+          </Button>
         </form>
       )}
-      <p>
-        <Link to="/login">Back to log in</Link>
+      <p className="text-center text-sm text-muted-foreground">
+        <Link to="/login" className="font-medium text-primary hover:underline">
+          Back to log in
+        </Link>
       </p>
-    </div>
+    </AuthLayout>
   );
 }

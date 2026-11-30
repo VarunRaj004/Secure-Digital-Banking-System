@@ -1,111 +1,73 @@
-:root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+@import "tailwindcss";
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+/* Tailwind v4 generates utility classes (bg-primary, text-foreground, …)
+   from any --color-* variable declared inside @theme. Dark mode below
+   overrides these same variable names, so every utility automatically
+   follows the color scheme without a second set of class names. */
+@theme {
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  --color-background: oklch(0.99 0.002 247);
+  --color-foreground: oklch(0.21 0.02 258);
+  --color-card: oklch(1 0 0);
+  --color-card-foreground: oklch(0.21 0.02 258);
+  --color-muted: oklch(0.96 0.005 247);
+  --color-muted-foreground: oklch(0.5 0.02 258);
+  --color-border: oklch(0.91 0.006 247);
+  --color-input: oklch(0.91 0.006 247);
+  --color-ring: oklch(0.55 0.16 263);
 
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
+  --color-primary: oklch(0.47 0.17 263);
+  --color-primary-foreground: oklch(0.98 0.005 247);
+  --color-secondary: oklch(0.95 0.01 247);
+  --color-secondary-foreground: oklch(0.25 0.02 258);
+
+  --color-success: oklch(0.55 0.14 155);
+  --color-success-foreground: oklch(0.98 0.01 155);
+  --color-warning: oklch(0.65 0.16 55);
+  --color-warning-foreground: oklch(0.2 0.02 55);
+  --color-destructive: oklch(0.55 0.21 25);
+  --color-destructive-foreground: oklch(0.98 0.01 25);
+  --color-info: oklch(0.55 0.15 235);
+  --color-info-foreground: oklch(0.98 0.01 235);
+
+  --radius-lg: 0.65rem;
+  --radius-md: calc(0.65rem - 2px);
+  --radius-sm: calc(0.65rem - 4px);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
+    --color-background: oklch(0.17 0.015 258);
+    --color-foreground: oklch(0.93 0.005 247);
+    --color-card: oklch(0.21 0.015 258);
+    --color-card-foreground: oklch(0.93 0.005 247);
+    --color-muted: oklch(0.25 0.015 258);
+    --color-muted-foreground: oklch(0.65 0.015 258);
+    --color-border: oklch(0.3 0.015 258);
+    --color-input: oklch(0.3 0.015 258);
+    --color-ring: oklch(0.65 0.16 263);
 
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
-}
+    --color-primary: oklch(0.65 0.16 263);
+    --color-primary-foreground: oklch(0.15 0.02 258);
+    --color-secondary: oklch(0.27 0.015 258);
+    --color-secondary-foreground: oklch(0.93 0.005 247);
 
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-}
-
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
-}
-
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
+    --color-success: oklch(0.65 0.14 155);
+    --color-success-foreground: oklch(0.15 0.02 155);
+    --color-warning: oklch(0.72 0.15 65);
+    --color-warning-foreground: oklch(0.15 0.02 65);
+    --color-destructive: oklch(0.62 0.2 25);
+    --color-destructive-foreground: oklch(0.15 0.02 25);
+    --color-info: oklch(0.65 0.14 235);
+    --color-info-foreground: oklch(0.15 0.02 235);
   }
 }
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
+
+@layer base {
+  body {
+    background: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
   }
-}
-p {
-  margin: 0;
-}
-
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
-}
-
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
 }
